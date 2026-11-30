@@ -33,6 +33,7 @@ def _normalize_hostname(raw: str) -> str:
     base = str(raw or "").strip().lower().split(".")[0]
     return re.sub(r"[^a-z0-9]", "", base)
 
+
 def _merge_inventory_and_bitdefender(
     glpi_machines: list[dict], bd_endpoints: list[dict]
 ) -> list[dict]:
@@ -150,6 +151,7 @@ def _merge_inventory_and_bitdefender(
 
     unified.sort(key=lambda item: item["hostname"].lower())
     return unified
+
 
 async def _sync_user_account(db: AsyncSession, user_info: dict) -> UserAccount:
     """Cria ou atualiza o registro do usuário no PostgreSQL e aplica proteção Root Admin."""

@@ -28,6 +28,10 @@ import {
   Search,
   HeartPulse,
   Filter,
+  SlidersHorizontal,
+  LayoutGrid,
+  Monitor,
+  Server,
 } from "lucide-react";
 import { HeroShaderCanvas } from "../components/HeroShaderCanvas";
 import { SoftlanBrand } from "../components/SoftlanBrand";
@@ -105,6 +109,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const [themeWaveKey, setThemeWaveKey] = useState<number>(0);
 
   const [tab, setTab] = useState<"audit" | "history" | "admin">("audit");
+  const [auditSubView, setAuditSubView] = useState<"all" | "executive" | "backups" | "assets">("all");
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => window.innerWidth >= 1024);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -185,6 +190,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     if (!selectedClientId) return;
     setCollecting(true);
     setTab("audit");
+    setAuditSubView("all");
     setAssetSearch("");
     setAssetStatusFilter("all");
     try {
@@ -453,6 +459,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     </div>
   );
 
+  const sectionToggles: { key: keyof AuditPayload; label: string }[] = [
+    { key: "show_glpi_tickets", label: "Chamados GLPI" },
+    { key: "show_plantao_obito", label: "Plantão do Óbito" },
+    { key: "show_provimento_cnj", label: "Provimento CNJ" },
+    { key: "show_bitdefender", label: "Bitdefender EDR" },
+    { key: "show_backups", label: "Backups (Zabbix/B2)" },
+    { key: "show_glpi_inventory", label: "Inventário Unificado" },
+  ];
+
   return (
     <div className="relative min-h-screen flex overflow-x-hidden">
       <HeroShaderCanvas theme={theme} />
@@ -492,12 +507,12 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         {sidebarOpen && (
           <motion.aside
             initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 272, opacity: 1 }}
+            animate={{ width: 268, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
             className="hidden lg:block shrink-0 relative z-20 overflow-hidden"
           >
-            <div className="w-[272px] p-4 h-screen sticky top-0">
+            <div className="w-[268px] p-4 h-screen sticky top-0">
               <div className="squircle-card h-full">
                 <SidebarBody />
               </div>
@@ -641,7 +656,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
             </div>
           </header>
 
-          <main className="px-4 sm:px-6 py-6 max-w-[1520px] w-full mx-auto">
+          <main className="px-4 sm:px-6 py-6 max-w-[1560px] w-full mx-auto">
             <AnimatePresence mode="wait">
               {tab === "audit" && (
                 <motion.div
@@ -650,9 +665,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -12 }}
                   transition={{ duration: 0.25 }}
-                  className="space-y-6"
+                  className="space-y-5"
                 >
-                  <section className="squircle-card p-6 grid md:grid-cols-12 gap-4 items-end relative z-20">
+                  {/* Barra de Seleção de Cliente e Competência */}
+                  <section className="squircle-card p-5 grid md:grid-cols-12 gap-4 items-end relative z-20">
                     <div className="md:col-span-5">
                       <label className="block text-[11px] font-mono uppercase tracking-wider theme-text-muted mb-2">
                         Cliente / Serventia Mapeada
@@ -726,93 +742,235 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                     <motion.div
                       initial={{ opacity: 0, y: 14 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="space-y-6"
+                      className="space-y-5"
                     >
-                      {/* Bloco Superior: Controles do PDF (4 cols) + Parecer & KPIs & Backups (8 cols) */}
-                      <div className="grid lg:grid-cols-12 gap-6 items-start">
-                        <aside className="lg:col-span-4 space-y-6">
-                          <div className="squircle-card p-6 space-y-4">
-                            <h2 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2">
-                              <FileText className="w-4 h-4 theme-accent-text" />
-                              Padrões & Seções do PDF
-                            </h2>
+                      {/* Barra Horizontal Compacta: Seções do PDF + Template + Exportação */}
+                      <section className="squircle-card p-4 sm:p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                          <div className="flex items-center gap-2.5">
+                            <SlidersHorizontal className="w-4 h-4 theme-accent-text shrink-0" />
+                            <div>
+                              <h2 className="text-xs font-bold uppercase tracking-wider">
+                                Composição do Relatório PDF ({auditData.client_name})
+                              </h2>
+                              <p className="text-[11px] theme-text-muted">
+                                Ative ou oculte blocos do PDF e baixe o documento oficial assinado.
+                              </p>
+                            </div>
+                          </div>
 
-                            <AnimatedSelect
-                              value=""
-                              onChange={applyTemplate}
-                              searchable={false}
-                              placeholder="Aplicar padrão salvo..."
-                              options={templates.map((t) => ({
-                                value: String(t.id),
-                                label: t.name,
-                              }))}
-                            />
-
-                            <div className="space-y-2 pt-2">
-                              {[
-                                { key: "show_glpi_tickets", label: "Chamados & Incidências GLPI" },
-                                { key: "show_plantao_obito", label: "Relatório Plantão do Óbito" },
-                                { key: "show_provimento_cnj", label: "Cronograma Provimento CNJ" },
-                                { key: "show_bitdefender", label: "Segurança Bitdefender GravityZone" },
-                                { key: "show_backups", label: "Auditoria de Backups (Zabbix / B2)" },
-                                { key: "show_glpi_inventory", label: "Inventário Unificado & EDR" },
-                              ].map((toggle) => (
-                                <label
-                                  key={toggle.key}
-                                  className="flex items-center justify-between p-3 rounded-xl theme-pill cursor-pointer"
-                                >
-                                  <span className="text-xs font-semibold">{toggle.label}</span>
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(auditData[toggle.key as keyof AuditPayload])}
-                                    onChange={(e) =>
-                                      setAuditData({ ...auditData, [toggle.key]: e.target.checked })
-                                    }
-                                    className="w-4 h-4 accent-[#ff5a1f]"
-                                  />
-                                </label>
-                              ))}
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <div className="w-52">
+                              <AnimatedSelect
+                                value=""
+                                onChange={applyTemplate}
+                                searchable={false}
+                                placeholder="Aplicar padrão salvo..."
+                                options={templates.map((t) => ({
+                                  value: String(t.id),
+                                  label: t.name,
+                                }))}
+                              />
                             </div>
 
                             {isAdmin && (
-                              <div className="pt-3 border-t border-current/15 flex gap-2">
+                              <div className="flex items-center gap-1.5">
                                 <input
                                   type="text"
                                   value={newTplName}
                                   onChange={(e) => setNewTplName(e.target.value)}
-                                  placeholder="Salvar como novo padrão..."
-                                  className="flex-1 theme-input rounded-xl px-3 py-2 text-xs"
+                                  placeholder="Novo padrão..."
+                                  className="theme-input rounded-xl px-3 py-2 text-xs w-36"
                                 />
                                 <button
                                   type="button"
                                   onClick={handleSaveTemplate}
-                                  className="p-2.5 rounded-xl theme-accent-bg cursor-pointer"
+                                  className="p-2 rounded-xl theme-pill hover:opacity-85 cursor-pointer"
                                   title="Salvar padrão"
                                 >
-                                  <BookmarkPlus className="w-4 h-4" />
+                                  <BookmarkPlus className="w-4 h-4 theme-accent-text" />
                                 </button>
                               </div>
                             )}
+
+                            <button
+                              type="button"
+                              disabled={exporting}
+                              onClick={handleExportPdf}
+                              className="py-2.5 px-5 rounded-xl theme-accent-bg font-extrabold text-xs flex items-center gap-2 transition cursor-pointer shadow-lg"
+                            >
+                              <FileDown className="w-4 h-4" />
+                              {exporting ? "Gerando PDF..." : "Gerar e Baixar PDF Oficial"}
+                            </button>
                           </div>
+                        </div>
 
-                          <button
-                            type="button"
-                            disabled={exporting}
-                            onClick={handleExportPdf}
-                            className="w-full py-4 px-6 rounded-2xl theme-accent-bg font-extrabold text-sm flex items-center justify-center gap-3 transition cursor-pointer"
+                        {/* Pílulas Interativas de Seções do PDF */}
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-current/10">
+                          {sectionToggles.map((toggle) => {
+                            const active = Boolean(auditData[toggle.key]);
+                            return (
+                              <button
+                                key={toggle.key}
+                                type="button"
+                                onClick={() =>
+                                  setAuditData({ ...auditData, [toggle.key]: !active })
+                                }
+                                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                                  active ? "theme-accent-bg" : "theme-pill opacity-70 hover:opacity-100"
+                                }`}
+                              >
+                                <span
+                                  className={`w-2 h-2 rounded-full ${
+                                    active ? "bg-white" : "bg-current opacity-40"
+                                  }`}
+                                />
+                                {toggle.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </section>
+
+                      {/* KPIs Executivos em 4 Colunas Balanceadas (100% da largura) */}
+                      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                        <div className="squircle-card p-5 flex flex-col justify-between">
+                          <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
+                            <span className="font-mono uppercase">Chamados GLPI</span>
+                            <SuperellipseTile size="sm" tone="accent">
+                              <IconGlpiService className="w-5 h-5" />
+                            </SuperellipseTile>
+                          </div>
+                          <div className="text-3xl font-black">
+                            {auditData.glpi_summary?.total_resolved ?? 0}
+                            <span className="text-sm font-normal theme-text-muted">
+                              {" "}
+                              / {auditData.glpi_summary?.total_opened ?? 0} concluídos
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="squircle-card p-5 flex flex-col justify-between">
+                          <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
+                            <span className="font-mono uppercase">Bitdefender Licenças</span>
+                            <SuperellipseTile size="sm" tone="emerald">
+                              <IconBitdefenderShield className="w-5 h-5" />
+                            </SuperellipseTile>
+                          </div>
+                          <div>
+                            <div className="text-3xl font-black text-emerald-500">
+                              {auditData.bitdefender_summary
+                                ? `${
+                                    auditData.bitdefender_summary.used_seats ??
+                                    auditData.bitdefender_summary.managed_endpoints
+                                  } / ${
+                                    auditData.bitdefender_summary.total_seats ??
+                                    auditData.bitdefender_summary.total_endpoints
+                                  }`
+                                : "N/A"}
+                            </div>
+                            <div className="text-[11px] theme-text-muted mt-1">
+                              {auditData.bitdefender_summary
+                                ? `Validade: ${
+                                    auditData.bitdefender_summary.expiration_date || "Não informada"
+                                  } • Bloqueios: ${
+                                    auditData.bitdefender_summary.total_blocked_events ?? 0
+                                  }`
+                                : "Empresa não vinculada"}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="squircle-card p-5 flex flex-col justify-between">
+                          <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
+                            <span className="font-mono uppercase">SLA Backups (30d)</span>
+                            <SuperellipseTile size="sm" tone="sky">
+                              <IconBackupVault className="w-5 h-5" />
+                            </SuperellipseTile>
+                          </div>
+                          <div>
+                            <div className="text-3xl font-black">
+                              {auditData.backup_summary && backupChannels.length > 0
+                                ? `${auditData.backup_summary.overall_sla_percent ?? 100}%`
+                                : "N/A"}
+                            </div>
+                            <div className="text-[11px] theme-text-muted mt-1">
+                              {auditData.backup_summary
+                                ? `${backupChannels.length} camadas auditadas`
+                                : "Host Zabbix não vinculado"}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="squircle-card p-5 flex flex-col justify-between">
+                          <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
+                            <span className="font-mono uppercase">Ativos Consolidados</span>
+                            <SuperellipseTile size="sm" tone="accent">
+                              <Cpu className="w-5 h-5 theme-accent-text" />
+                            </SuperellipseTile>
+                          </div>
+                          <div>
+                            <div className="text-3xl font-black">
+                              {auditData.unified_assets?.length ?? 0}
+                            </div>
+                            <div className="text-[11px] theme-text-muted mt-1">
+                              Inventário GLPI + Endpoints EDR
+                            </div>
+                          </div>
+                        </div>
+                      </section>
+
+                      {/* Abas Rápidas de Foco para Reduzir Scroll */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {[
+                          { id: "all", label: "Visão Completa (Bento Grid)", icon: LayoutGrid },
+                          { id: "executive", label: "Parecer, CNJ & Óbito", icon: FileText },
+                          { id: "backups", label: "Backups & Continuidade", icon: HardDrive },
+                          {
+                            id: "assets",
+                            label: `Inventário & Bitdefender (${auditData.unified_assets?.length ?? 0})`,
+                            icon: Monitor,
+                          },
+                        ].map((sub) => {
+                          const IconComp = sub.icon;
+                          const active = auditSubView === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() =>
+                                setAuditSubView(
+                                  sub.id as "all" | "executive" | "backups" | "assets"
+                                )
+                              }
+                              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                                active ? "theme-accent-bg" : "squircle-card theme-text-muted hover:opacity-90"
+                              }`}
+                            >
+                              <IconComp className="w-3.5 h-3.5" />
+                              {sub.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Bento Row 2: Parecer Executivo (7 cols) + Provimento CNJ / Plantão Óbito (5 cols) */}
+                      {(auditSubView === "all" || auditSubView === "executive") && (
+                        <div className="grid xl:grid-cols-12 gap-5 items-start">
+                          <div
+                            className={`squircle-card p-6 space-y-3 ${
+                              (auditData.show_provimento_cnj &&
+                                auditData.provimento_cnj?.has_project) ||
+                              (auditData.show_plantao_obito && plantaoObitoList.length > 0)
+                                ? "xl:col-span-7"
+                                : "xl:col-span-12"
+                            }`}
                           >
-                            <FileDown className="w-5 h-5" />
-                            {exporting ? "Gerando PDF Oficial..." : "Gerar e Baixar PDF Oficial"}
-                          </button>
-                        </aside>
-
-                        <section className="lg:col-span-8 space-y-6">
-                          <div className="squircle-card p-6">
-                            <label className="block text-xs font-mono uppercase tracking-wider theme-accent-text mb-2">
+                            <label className="block text-xs font-mono uppercase tracking-wider theme-accent-text">
                               Parecer Executivo da Engenharia (Editável)
                             </label>
                             <textarea
-                              rows={4}
+                              rows={5}
                               value={auditData.executive_summary || ""}
                               onChange={(e) =>
                                 setAuditData({ ...auditData, executive_summary: e.target.value })
@@ -821,262 +979,206 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             />
                           </div>
 
-                          <div className="grid sm:grid-cols-3 gap-4">
-                            <div className="squircle-card p-5">
-                              <div className="flex items-center justify-between text-xs theme-text-muted mb-3">
-                                <span>CHAMADOS GLPI</span>
-                                <SuperellipseTile size="sm" tone="accent">
-                                  <IconGlpiService className="w-5 h-5" />
-                                </SuperellipseTile>
-                              </div>
-                              <div className="text-3xl font-black">
-                                {auditData.glpi_summary?.total_resolved ?? 0}
-                                <span className="text-sm font-normal theme-text-muted">
-                                  {" "}
-                                  / {auditData.glpi_summary?.total_opened ?? 0} concluídos
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="squircle-card p-5">
-                              <div className="flex items-center justify-between text-xs theme-text-muted mb-3">
-                                <span>BITDEFENDER LICENÇAS</span>
-                                <SuperellipseTile size="sm" tone="emerald">
-                                  <IconBitdefenderShield className="w-5 h-5" />
-                                </SuperellipseTile>
-                              </div>
-                              <div className="text-3xl font-black text-emerald-500">
-                                {auditData.bitdefender_summary
-                                  ? `${
-                                      auditData.bitdefender_summary.used_seats ??
-                                      auditData.bitdefender_summary.managed_endpoints
-                                    } / ${
-                                      auditData.bitdefender_summary.total_seats ??
-                                      auditData.bitdefender_summary.total_endpoints
-                                    }`
-                                  : "N/A"}
-                              </div>
-                              <div className="text-[11px] theme-text-muted mt-1">
-                                {auditData.bitdefender_summary
-                                  ? `Validade: ${
-                                      auditData.bitdefender_summary.expiration_date || "Não informada"
-                                    } • Bloqueios: ${
-                                      auditData.bitdefender_summary.total_blocked_events ?? 0
-                                    }`
-                                  : "Empresa não vinculada"}
-                              </div>
-                            </div>
-
-                            <div className="squircle-card p-5">
-                              <div className="flex items-center justify-between text-xs theme-text-muted mb-3">
-                                <span>SLA BACKUPS (30D)</span>
-                                <SuperellipseTile size="sm" tone="sky">
-                                  <IconBackupVault className="w-5 h-5" />
-                                </SuperellipseTile>
-                              </div>
-                              <div className="text-3xl font-black">
-                                {auditData.backup_summary && backupChannels.length > 0
-                                  ? `${auditData.backup_summary.overall_sla_percent ?? 100}%`
-                                  : "N/A"}
-                              </div>
-                              <div className="text-[11px] theme-text-muted mt-1">
-                                {auditData.backup_summary
-                                  ? `${backupChannels.length} camadas auditadas`
-                                  : "Host Zabbix não vinculado"}
-                              </div>
-                            </div>
-                          </div>
-
-                          {auditData.show_plantao_obito && plantaoObitoList.length > 0 && (
-                            <div className="squircle-card p-6 space-y-4">
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                  <HeartPulse className="w-4 h-4 theme-accent-text" />
-                                  <h3 className="text-sm font-bold uppercase tracking-wider">
-                                    Relatório Plantão do Óbito ({plantaoObitoList.length}{" "}
-                                    {plantaoObitoList.length === 1 ? "registro" : "registros"})
-                                  </h3>
-                                </div>
-                              </div>
-
-                              <div className="space-y-3">
-                                {plantaoObitoList.map((po) => (
-                                  <div key={po.ticket_id} className="p-4 rounded-2xl theme-pill space-y-2">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="text-xs font-bold">
-                                        #{po.ticket_id} — {po.title}
-                                      </span>
-                                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[10px] font-bold uppercase">
-                                        {po.status}
-                                      </span>
-                                    </div>
-                                    <div className="text-[11px] font-mono theme-text-muted flex flex-wrap gap-x-4 gap-y-1">
-                                      <span>Abertura: {po.opened_at}</span>
-                                      <span>Encerramento: {po.closed_at}</span>
-                                      <span className="theme-accent-text font-semibold">
-                                        Técnico: {po.technician}
-                                      </span>
-                                    </div>
-                                    <div className="p-3 rounded-xl bg-black/15 text-xs leading-relaxed">
-                                      <span className="font-bold uppercase text-[10px] font-mono theme-text-muted block mb-1">
-                                        Validação de Encerramento:
-                                      </span>
-                                      {po.validation_text}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {auditData.show_backups &&
-                            auditData.backup_summary &&
-                            backupChannels.length > 0 && (
-                              <div className="squircle-card p-6 space-y-4">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-2">
-                                    <HardDrive className="w-4 h-4 theme-accent-text" />
-                                    <h3 className="text-sm font-bold uppercase tracking-wider">
-                                      Telemetria de Backups & Continuidade ({auditData.backup_summary.host_slug})
-                                    </h3>
-                                  </div>
-                                  <span className="text-xs font-mono theme-accent-text font-bold">
-                                    SLA Competência: {auditData.backup_summary.overall_sla_percent}%
-                                  </span>
-                                </div>
-
-                                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                  {backupChannels.map((ch) => (
-                                    <div
-                                      key={ch.channel}
-                                      className={`p-3.5 rounded-xl border ${
-                                        ch.is_healthy
-                                          ? "bg-emerald-500/15 border-emerald-500/35"
-                                          : "bg-red-500/15 border-red-500/35"
-                                      }`}
-                                    >
-                                      <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs font-bold truncate">{ch.channel}</span>
-                                        <span
-                                          className={`text-[11px] font-extrabold uppercase ${
-                                            ch.is_healthy ? "text-emerald-500" : "text-red-500"
-                                          }`}
-                                        >
-                                          {ch.status}
+                          {((auditData.show_provimento_cnj &&
+                            auditData.provimento_cnj?.has_project) ||
+                            (auditData.show_plantao_obito && plantaoObitoList.length > 0)) && (
+                            <div className="xl:col-span-5 space-y-5">
+                              {auditData.show_provimento_cnj &&
+                                auditData.provimento_cnj?.has_project && (
+                                  <div className="squircle-card p-6 space-y-4">
+                                    <div className="flex items-center justify-between gap-3">
+                                      <div>
+                                        <span className="text-[11px] font-mono theme-accent-text uppercase">
+                                          Adequação Normativa • Ticket #
+                                          {auditData.provimento_cnj.ticket_id}
                                         </span>
+                                        <h3 className="text-sm font-bold">
+                                          {auditData.provimento_cnj.project_title}
+                                        </h3>
                                       </div>
-                                      <div className="mt-1.5 flex items-center justify-between text-[11px] font-mono theme-text-muted">
-                                        <span>SLA: {ch.sla_30d_percent}%</span>
-                                        <span>{ch.last_check}</span>
-                                      </div>
-                                      {ch.timeline && ch.timeline.length > 0 && (
-                                        <div className="mt-2.5 flex items-center gap-1">
-                                          {ch.timeline.map((t) => (
-                                            <span
-                                              key={t.date}
-                                              title={`${t.date}: ${t.ok ? "Funcional" : "Com Falha"}`}
-                                              className={`h-2 flex-1 rounded-sm ${
-                                                t.ok ? "bg-emerald-500" : "bg-red-500"
-                                              }`}
-                                            />
-                                          ))}
+                                      <span className="text-2xl font-black theme-accent-text shrink-0">
+                                        {auditData.provimento_cnj.progress_percent}%
+                                      </span>
+                                    </div>
+                                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                      {cnjTasks.map((task) => (
+                                        <div
+                                          key={task.id}
+                                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl theme-pill text-xs"
+                                        >
+                                          <span className="leading-snug">{task.title}</span>
+                                          <span
+                                            className={`inline-flex items-center gap-1 font-semibold shrink-0 ${
+                                              task.completed ? "text-emerald-500" : "text-amber-500"
+                                            }`}
+                                          >
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            {task.completed ? "Concluída" : "Em Execução"}
+                                          </span>
                                         </div>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-
-                                {(auditData.backup_summary.disk_usage?.length ?? 0) > 0 && (
-                                  <div className="pt-3 border-t border-current/10 space-y-2">
-                                    <div className="text-[11px] font-mono uppercase tracking-wider theme-text-muted">
-                                      Ocupação de Disco & Armazenamento Monitorado (%)
-                                    </div>
-                                    <div className="grid sm:grid-cols-2 gap-2.5">
-                                      {auditData.backup_summary.disk_usage.map((d) => {
-                                        const isCloudOrNas =
-                                          d.volume.toLowerCase().includes("replica") ||
-                                          d.volume.toLowerCase().includes("nuvem") ||
-                                          d.volume.toLowerCase().includes("storage") ||
-                                          d.volume.toLowerCase().includes("b2");
-                                        return (
-                                          <div key={d.volume} className="p-2.5 rounded-xl theme-pill space-y-1.5">
-                                            <div className="flex items-center justify-between text-xs font-semibold gap-2">
-                                              <span className="flex items-center gap-2 truncate">
-                                                {isCloudOrNas ? (
-                                                  <CloudStorageNasIcon className="w-4 h-4 theme-accent-text shrink-0" />
-                                                ) : (
-                                                  <ExternalBackupDriveIcon className="w-4 h-4 theme-accent-text shrink-0" />
-                                                )}
-                                                <span className="truncate">{d.volume}</span>
-                                              </span>
-                                              <span className="font-mono shrink-0">{d.used_percent}%</span>
-                                            </div>
-                                            <div className="w-full h-1.5 rounded-full bg-current/10 overflow-hidden">
-                                              <div
-                                                style={{ width: `${Math.min(d.used_percent, 100)}%` }}
-                                                className={`h-full rounded-full ${
-                                                  d.used_percent >= 90
-                                                    ? "bg-red-500"
-                                                    : d.used_percent >= 80
-                                                      ? "bg-amber-500"
-                                                      : "bg-emerald-500"
-                                                }`}
-                                              />
-                                            </div>
-                                          </div>
-                                        );
-                                      })}
+                                      ))}
                                     </div>
                                   </div>
                                 )}
-                              </div>
-                            )}
 
-                          {auditData.show_provimento_cnj && auditData.provimento_cnj?.has_project && (
-                            <div className="squircle-card p-6 space-y-4">
-                              <div className="flex items-center justify-between">
-                                <div>
-                                  <span className="text-[11px] font-mono theme-accent-text uppercase">
-                                    Adequação Normativa • Ticket #{auditData.provimento_cnj.ticket_id}
-                                  </span>
-                                  <h3 className="text-base font-bold">
-                                    {auditData.provimento_cnj.project_title}
-                                  </h3>
-                                </div>
-                                <span className="text-2xl font-black theme-accent-text">
-                                  {auditData.provimento_cnj.progress_percent}%
-                                </span>
-                              </div>
-                              <div className="space-y-2">
-                                {cnjTasks.map((task) => (
-                                  <div
-                                    key={task.id}
-                                    className="flex items-center justify-between p-3 rounded-xl theme-pill text-xs"
-                                  >
-                                    <span>{task.title}</span>
-                                    <span
-                                      className={`inline-flex items-center gap-1 font-semibold ${
-                                        task.completed ? "text-emerald-500" : "text-amber-500"
-                                      }`}
-                                    >
-                                      <CheckCircle2 className="w-3.5 h-3.5" />
-                                      {task.completed ? "Concluída" : "Em Execução"}
-                                    </span>
+                              {auditData.show_plantao_obito && plantaoObitoList.length > 0 && (
+                                <div className="squircle-card p-6 space-y-4">
+                                  <div className="flex items-center gap-2">
+                                    <HeartPulse className="w-4 h-4 theme-accent-text" />
+                                    <h3 className="text-xs font-bold uppercase tracking-wider">
+                                      Plantão do Óbito ({plantaoObitoList.length})
+                                    </h3>
                                   </div>
-                                ))}
-                              </div>
+
+                                  <div className="space-y-3">
+                                    {plantaoObitoList.map((po) => (
+                                      <div
+                                        key={po.ticket_id}
+                                        className="p-3.5 rounded-2xl theme-pill space-y-1.5"
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-xs font-bold">
+                                            #{po.ticket_id} — {po.title}
+                                          </span>
+                                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[10px] font-bold uppercase">
+                                            {po.status}
+                                          </span>
+                                        </div>
+                                        <div className="text-[11px] font-mono theme-text-muted">
+                                          {po.opened_at} → {po.closed_at} • {po.technician}
+                                        </div>
+                                        <div className="text-xs leading-relaxed opacity-90">
+                                          {po.validation_text}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           )}
-                        </section>
-                      </div>
+                        </div>
+                      )}
 
-                      {/* Bloco Full-Width (100% da largura da tela): Inventário Unificado & Telemetria Bitdefender */}
-                      {(auditData.show_glpi_inventory || auditData.show_bitdefender) &&
+                      {/* Bento Row 3: Telemetria de Backups & Continuidade (Full-Width) */}
+                      {(auditSubView === "all" || auditSubView === "backups") &&
+                        auditData.show_backups &&
+                        auditData.backup_summary &&
+                        backupChannels.length > 0 && (
+                          <section className="squircle-card p-6 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <HardDrive className="w-4 h-4 theme-accent-text" />
+                                <h3 className="text-sm font-bold uppercase tracking-wider">
+                                  Telemetria de Backups &amp; Continuidade (
+                                  {auditData.backup_summary.host_slug})
+                                </h3>
+                              </div>
+                              <span className="text-xs font-mono theme-accent-text font-bold">
+                                SLA Competência: {auditData.backup_summary.overall_sla_percent}%
+                              </span>
+                            </div>
+
+                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                              {backupChannels.map((ch) => (
+                                <div
+                                  key={ch.channel}
+                                  className={`p-3.5 rounded-xl border ${
+                                    ch.is_healthy
+                                      ? "bg-emerald-500/15 border-emerald-500/35"
+                                      : "bg-red-500/15 border-red-500/35"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold truncate">{ch.channel}</span>
+                                    <span
+                                      className={`text-[11px] font-extrabold uppercase ${
+                                        ch.is_healthy ? "text-emerald-500" : "text-red-500"
+                                      }`}
+                                    >
+                                      {ch.status}
+                                    </span>
+                                  </div>
+                                  <div className="mt-1.5 flex items-center justify-between text-[11px] font-mono theme-text-muted">
+                                    <span>SLA: {ch.sla_30d_percent}%</span>
+                                    <span>{ch.last_check}</span>
+                                  </div>
+                                  {ch.timeline && ch.timeline.length > 0 && (
+                                    <div className="mt-2.5 flex items-center gap-1">
+                                      {ch.timeline.map((t) => (
+                                        <span
+                                          key={t.date}
+                                          title={`${t.date}: ${t.ok ? "Funcional" : "Com Falha"}`}
+                                          className={`h-2 flex-1 rounded-sm ${
+                                            t.ok ? "bg-emerald-500" : "bg-red-500"
+                                          }`}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+
+                            {(auditData.backup_summary.disk_usage?.length ?? 0) > 0 && (
+                              <div className="pt-3 border-t border-current/10 space-y-2">
+                                <div className="text-[11px] font-mono uppercase tracking-wider theme-text-muted">
+                                  Ocupação de Disco &amp; Armazenamento Monitorado (%)
+                                </div>
+                                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                  {auditData.backup_summary.disk_usage.map((d) => {
+                                    const isCloudOrNas =
+                                      d.volume.toLowerCase().includes("replica") ||
+                                      d.volume.toLowerCase().includes("nuvem") ||
+                                      d.volume.toLowerCase().includes("storage") ||
+                                      d.volume.toLowerCase().includes("b2");
+                                    return (
+                                      <div
+                                        key={d.volume}
+                                        className="p-2.5 rounded-xl theme-pill space-y-1.5"
+                                      >
+                                        <div className="flex items-center justify-between text-xs font-semibold gap-2">
+                                          <span className="flex items-center gap-2 truncate">
+                                            {isCloudOrNas ? (
+                                              <CloudStorageNasIcon className="w-4 h-4 theme-accent-text shrink-0" />
+                                            ) : (
+                                              <ExternalBackupDriveIcon className="w-4 h-4 theme-accent-text shrink-0" />
+                                            )}
+                                            <span className="truncate">{d.volume}</span>
+                                          </span>
+                                          <span className="font-mono shrink-0">
+                                            {d.used_percent}%
+                                          </span>
+                                        </div>
+                                        <div className="w-full h-1.5 rounded-full bg-current/10 overflow-hidden">
+                                          <div
+                                            style={{ width: `${Math.min(d.used_percent, 100)}%` }}
+                                            className={`h-full rounded-full ${
+                                              d.used_percent >= 90
+                                                ? "bg-red-500"
+                                                : d.used_percent >= 80
+                                                  ? "bg-amber-500"
+                                                  : "bg-emerald-500"
+                                            }`}
+                                          />
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </section>
+                        )}
+
+                      {/* Bento Row 4: Inventário Unificado & Telemetria Bitdefender (Full-Width + Mobile Cards) */}
+                      {(auditSubView === "all" || auditSubView === "assets") &&
+                        (auditData.show_glpi_inventory || auditData.show_bitdefender) &&
                         (auditData.unified_assets?.length ?? 0) > 0 && (
-                          <section className="squircle-card p-6 space-y-5">
+                          <section className="squircle-card p-5 sm:p-6 space-y-5">
                             <div className="flex flex-wrap items-center justify-between gap-4">
                               <div className="flex items-center gap-2.5">
-                                <Cpu className="w-5 h-5 theme-accent-text" />
+                                <Cpu className="w-5 h-5 theme-accent-text shrink-0" />
                                 <div>
                                   <h3 className="text-sm font-bold uppercase tracking-wider">
                                     Inventário Unificado &amp; Telemetria Bitdefender (
@@ -1090,15 +1192,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 </div>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2.5">
-                                <div className="relative">
+                              <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                                <div className="relative flex-1 sm:flex-initial">
                                   <Search className="w-3.5 h-3.5 theme-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
                                   <input
                                     type="text"
                                     value={assetSearch}
                                     onChange={(e) => setAssetSearch(e.target.value)}
                                     placeholder="Buscar hostname, IP, ID, CPU, SO..."
-                                    className="theme-input rounded-xl pl-8 pr-3 py-2 text-xs w-64"
+                                    className="theme-input rounded-xl pl-8 pr-3 py-2 text-xs w-full sm:w-64"
                                   />
                                 </div>
 
@@ -1127,7 +1229,66 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               </div>
                             </div>
 
-                            <div className="overflow-x-auto">
+                            {/* Visualização Mobile/Tablet (< 768px): Cards Individuais Empilhados */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:hidden">
+                              {filteredUnifiedAssets.map((asset) => {
+                                const serverType = isServerAsset(asset.hostname, asset.os);
+                                return (
+                                  <div
+                                    key={`card-${asset.hostname}-${asset.endpoint_id}`}
+                                    className="p-4 rounded-2xl theme-pill space-y-2.5"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="flex items-center gap-2">
+                                        {serverType ? (
+                                          <Server className="w-4 h-4 theme-accent-text shrink-0" />
+                                        ) : (
+                                          <Monitor className="w-4 h-4 theme-accent-text shrink-0" />
+                                        )}
+                                        <div>
+                                          <div className="text-xs font-bold">{asset.hostname}</div>
+                                          <div className="text-[10px] font-mono theme-text-muted">
+                                            IP: {asset.ip} • ID: {asset.endpoint_id.slice(0, 10)}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                          asset.is_protected
+                                            ? "bg-emerald-500/20 text-emerald-500"
+                                            : "bg-amber-500/20 text-amber-500"
+                                        }`}
+                                      >
+                                        {asset.remediation_status}
+                                      </span>
+                                    </div>
+
+                                    <div className="text-[11px] theme-text-muted space-y-1 pt-1 border-t border-current/10">
+                                      <div>
+                                        <strong>CPU:</strong> {asset.cpu}
+                                      </div>
+                                      <div className="flex items-center justify-between">
+                                        <span>
+                                          <strong>RAM:</strong>{" "}
+                                          <span className="theme-accent-text font-mono font-bold">
+                                            {asset.ram}
+                                          </span>
+                                        </span>
+                                        <span>
+                                          <strong>Bloqueios:</strong> {asset.blocked_count}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <strong>SO:</strong> {asset.os}
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {/* Visualização Desktop (>= 768px): Tabela Ampla e Escaneável */}
+                            <div className="hidden md:block overflow-x-auto">
                               <table className="w-full text-left text-xs">
                                 <thead className="border-b border-current/15 theme-text-muted font-mono text-[10px] uppercase">
                                   <tr>
@@ -1167,7 +1328,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                         <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">
                                           {asset.ip}
                                         </td>
-                                        <td className="py-3 pr-4 theme-text-muted max-w-[230px]">
+                                        <td className="py-3 pr-4 theme-text-muted max-w-[240px]">
                                           {asset.cpu !== "-" ? (
                                             asset.cpu
                                           ) : (
@@ -1185,7 +1346,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                             <span className="theme-text-muted">-</span>
                                           )}
                                         </td>
-                                        <td className="py-3 pr-4 theme-text-muted max-w-[180px]">
+                                        <td className="py-3 pr-4 theme-text-muted max-w-[190px]">
                                           {asset.gpu !== "-" ? asset.gpu : "-"}
                                         </td>
                                         <td className="py-3 pr-4 theme-text-muted whitespace-nowrap">
@@ -1525,7 +1686,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
           </main>
         </div>
 
-        <footer className="px-4 sm:px-6 pb-5 pt-2 max-w-[1520px] w-full mx-auto">
+        <footer className="px-4 sm:px-6 pb-5 pt-2 max-w-[1560px] w-full mx-auto">
           <div className="squircle-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono theme-text-muted">
             <span>© 2026 Gustavo Prestes • Todos os direitos reservados.</span>
             <span>Monthly Audit Platform • Engenharia & Governança</span>
