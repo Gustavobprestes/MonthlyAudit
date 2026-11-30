@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Link2, Shield, HardDrive, Ticket, Loader2, Save } from "lucide-react";
+import { X, Link2, Shield, HardDrive, Ticket, Save } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { AnimatedSelect } from "./AnimatedSelect";
 import type { ClientMapping } from "../types/audit";
 
+const MODAL_EASE = [0.16, 1, 0.3, 1] as const;
+
 interface DiscoveryData {
   glpi_entities: { id: number; name: string; completename: string }[];
   bitdefender_companies: { id: string; name: string }[];
-  zabbix_hosts: { hostid: string; slug: string; name: string; items_count?: number }[];
+  zabbix_hosts: {
+    hostid: string;
+    slug: string;
+    name: string;
+    items_count?: number;
+  }[];
 }
 
 interface ClientMappingModalProps {
@@ -65,6 +72,15 @@ export function ClientMappingModal({
       .finally(() => setLoadingSources(false));
   }, [open, editingClient]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open, saving, onClose]);
+
   const handleSelectGlpi = (val: string) => {
     setGlpiEntityId(val);
     const found = discovery.glpi_entities.find((e) => String(e.id) === val);
@@ -103,7 +119,9 @@ export function ClientMappingModal({
       onSaved(saved);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha ao salvar ecossistema.");
+      setError(
+        err instanceof Error ? err.message : "Falha ao salvar ecossistema."
+      );
     } finally {
       setSaving(false);
     }
@@ -113,40 +131,72 @@ export function ClientMappingModal({
     <AnimatePresence>
       {open && (
         <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            editingClient
+              ? `Editar vínculo ${editingClient.display_name}`
+              : "Integrar fontes de auditoria"
+          }
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving) onClose();
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+            initial={{ opacity: 0, scale: 0.95, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 16 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            className="squircle-card max-w-xl w-full p-7 relative overflow-visible"
+            exit={{ opacity: 0, scale: 0.95, y: 16 }}
+            transition={{ duration: 0.28, ease: MODAL_EASE }}
+            className="squircle-card max-w-2xl w-full p-6 sm:p-7 relative overflow-visible"
           >
             <button
               type="button"
               onClick={onClose}
-              className="absolute top-5 right-5 p-2 rounded-full theme-nav-inactive transition cursor-pointer"
+              aria-label="Fechar modal"
+              className="absolute top-5 right-5 h-10 w-10 flex items-center justify-center rounded-xl theme-nav-inactive transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
             <div className="flex items-center gap-2 text-xs font-mono theme-accent-text uppercase tracking-wider mb-1">
               <Link2 className="w-4 h-4" />
-              {editingClient ? "Editar Vínculo de Ecossistema" : "Novo Vínculo de Ecossistema"}
+              {editingClient
+                ? "Editar Vínculo de Ecossistema"
+                : "Novo Vínculo de Ecossistema"}
             </div>
-            <h3 className="text-xl font-bold mb-5">
-              {editingClient ? editingClient.display_name : "Integrar Fontes de Auditoria"}
+            <h3 className="text-xl font-bold mb-6 pr-10">
+              {editingClient
+                ? editingClient.display_name
+                : "Integrar Fontes de Auditoria"}
             </h3>
 
             {loadingSources ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-3 theme-text-muted">
-                <Loader2 className="w-7 h-7 theme-accent-text animate-spin" />
-                <span className="text-xs font-mono">
+              <div className="space-y-4" aria-busy="true" aria-label="Sincronizando integrações">
+                <div className="space-y-2">
+                  <div className="h-3.5 w-36 ui-skeleton" />
+                  <div className="h-11 w-full ui-skeleton" />
+                </div>
+                <div className="space-y-2">
+                  <div className="h-3.5 w-48 ui-skeleton" />
+                  <div className="h-11 w-full ui-skeleton" />
+                </div>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <div className="h-3.5 w-40 ui-skeleton" />
+                    <div className="h-11 w-full ui-skeleton" />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="h-3.5 w-44 ui-skeleton" />
+                    <div className="h-11 w-full ui-skeleton" />
+                  </div>
+                </div>
+                <p className="text-center text-xs font-mono theme-text-muted pt-2">
                   Sincronizando GLPI, GravityZone e Zabbix...
-                </span>
+                </p>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -180,7 +230,7 @@ export function ClientMappingModal({
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Ex: 1º Tabelionato de Protesto de Curitiba"
-                    className="w-full theme-input rounded-xl px-4 py-2.5 text-sm"
+                    className="w-full ui-control"
                   />
                 </div>
 
@@ -205,7 +255,7 @@ export function ClientMappingModal({
                   </div>
 
                   <div>
-                    <label className="flex items-center gap-2 text-xs font-semibold mb-1.5">
+                    <label className="flex items-center gap-2 text-xs font-semibold mb-1.5 tabular-nums-strict">
                       <HardDrive className="w-3.5 h-3.5 text-sky-500" />
                       Host Zabbix ({discovery.zabbix_hosts.length} encontrados)
                     </label>
@@ -229,12 +279,13 @@ export function ClientMappingModal({
                   </div>
                 </div>
 
-                <label className="flex items-center gap-3 pt-1 cursor-pointer select-none">
+                <label className="flex items-center gap-3 pt-1 cursor-pointer select-none min-h-9">
                   <input
                     type="checkbox"
                     checked={isCartorio}
                     onChange={(e) => setIsCartorio(e.target.checked)}
-                    className="w-4 h-4 accent-[#ff5a1f]"
+                    style={{ accentColor: "var(--accent)" }}
+                    className="w-4 h-4 rounded cursor-pointer"
                   />
                   <span className="text-xs theme-text-muted">
                     Serventia Extrajudicial (habilitar auditoria automática do Provimento CNJ)
@@ -242,25 +293,32 @@ export function ClientMappingModal({
                 </label>
 
                 {error && (
-                  <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-400">
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-400"
+                  >
                     {error}
                   </div>
                 )}
 
-                <div className="pt-3 flex justify-end gap-3 border-t border-current/10">
+                <div
+                  className="pt-4 flex justify-end gap-3 border-t"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold theme-nav-inactive cursor-pointer"
+                    disabled={saving}
+                    className="ui-btn ui-btn-secondary"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl theme-accent-bg disabled:opacity-50 text-xs font-bold transition cursor-pointer"
+                    className="ui-btn theme-accent-bg"
                   >
-                    <Save className="w-3.5 h-3.5" />
+                    <Save className="w-4 h-4" />
                     {saving ? "Salvando..." : "Salvar Ecossistema"}
                   </button>
                 </div>

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { MonthYearPicker } from "../components/MonthYearPicker";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -7,14 +9,10 @@ import {
   RefreshCw,
   LogOut,
   CheckCircle2,
-  Shield,
   HardDrive,
-  Ticket,
   FileText,
   History,
   BookmarkPlus,
-  Pencil,
-  Trash2,
   Cpu,
   ShieldCheck,
   Palette,
@@ -27,7 +25,6 @@ import {
   PanelLeftOpen,
   Search,
   HeartPulse,
-  Filter,
   SlidersHorizontal,
   LayoutGrid,
   Monitor,
@@ -48,9 +45,10 @@ import {
   ExternalBackupDriveIcon,
   EndpointAntivirusIcon,
   EmptyAuditStudioIllustration,
-  EmptyHistoryVaultIllustration,
-  CryptographicAuditSeal,
 } from "../components/SoftlanSystemIcons";
+import { THEMES, isServerAsset, normalizeSearch } from "../features/dashboard/constants";
+import { HistoryTab } from "../features/dashboard/components/HistoryTab";
+import { AdminTab } from "../features/dashboard/components/AdminTab";
 import { apiFetch, apiDownloadPdf } from "../lib/api";
 import type {
   AppTheme,
@@ -62,41 +60,11 @@ import type {
   UserProfile,
 } from "../types/audit";
 
+gsap.registerPlugin(ScrollTrigger);
+
 interface DashboardPageProps {
   user: UserProfile;
   onLogout: () => void;
-}
-
-const THEMES: { value: AppTheme; label: string; sublabel: string }[] = [
-  { value: "softlan", label: "Softlan Obsidian", sublabel: "Padrão Escuro & Laranja" },
-  { value: "dracula", label: "Dracula", sublabel: "Roxo & Rosa Vampiro" },
-  { value: "glass", label: "Liquid Glass", sublabel: "Transparência Cristalina" },
-  { value: "dark", label: "Dark Carbon", sublabel: "Grafite Minimalista" },
-  { value: "light", label: "Executive Light", sublabel: "Claro Corporativo" },
-  { value: "cloud", label: "Sky Cloud", sublabel: "Azul Céu Suave" },
-  { value: "cyberpunk", label: "Cyberpunk 2077", sublabel: "Neon Amarelo & Ciano" },
-];
-
-function normalizeSearch(text: string): string {
-  return String(text || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
-
-function isServerAsset(name: string, os: string): boolean {
-  const combined = `${name} ${os}`.toLowerCase();
-  return (
-    combined.includes("server") ||
-    combined.includes("srv") ||
-    combined.includes("linux") ||
-    combined.includes("debian") ||
-    combined.includes("ubuntu") ||
-    combined.includes("proxmox") ||
-    combined.includes("vmware") ||
-    combined.includes("hyper-v")
-  );
 }
 
 export function DashboardPage({ user, onLogout }: DashboardPageProps) {
@@ -109,10 +77,13 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const [themeWaveKey, setThemeWaveKey] = useState<number>(0);
 
   const [tab, setTab] = useState<"audit" | "history" | "admin">("audit");
-  const [auditSubView, setAuditSubView] = useState<"all" | "executive" | "backups" | "assets">("all");
+  const [auditSubView, setAuditSubView] = useState<"all" | "executive" | "backups" | "assets">(
+    "all"
+  );
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => window.innerWidth >= 1024);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const mainContentRef = useRef<HTMLElement>(null);
 
   const [clients, setClients] = useState<ClientMapping[]>([]);
   const [templates, setTemplates] = useState<ReportTemplate[]>([]);
@@ -126,11 +97,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   });
 
   const [assetSearch, setAssetSearch] = useState("");
-  const [assetStatusFilter, setAssetStatusFilter] = useState<"all" | "protected" | "blocked">("all");
-  const [historySearch, setHistorySearch] = useState("");
-  const [historyMonthFilter, setHistoryMonthFilter] = useState("");
-  const [adminEcoSearch, setAdminEcoSearch] = useState("");
-  const [adminCnjOnly, setAdminCnjOnly] = useState(false);
+  const [assetStatusFilter, setAssetStatusFilter] = useState<"all" | "protected" | "blocked">(
+    "all"
+  );
 
   const [auditData, setAuditData] = useState<AuditPayload | null>(null);
   const [collecting, setCollecting] = useState(false);
@@ -144,6 +113,38 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("softlan_theme", theme);
   }, [theme]);
+
+  // Orquestração de animações de scroll GPU-only via GSAP ScrollTrigger.batch
+  useEffect(() => {
+    if (!mainContentRef.current) return;
+
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const elements = mainContentRef.current?.querySelectorAll(".scroll-card");
+      if (!elements || elements.length === 0) return;
+
+      gsap.set(elements, { opacity: 0, y: 20 });
+
+      ScrollTrigger.batch(elements, {
+        start: "top 92%",
+        once: true,
+        onEnter: (batch) => {
+          gsap.to(batch, {
+            opacity: 1,
+            y: 0,
+            duration: 0.55,
+            stagger: 0.06,
+            ease: "power3.out",
+            overwrite: true,
+          });
+        },
+      });
+    });
+
+    return () => {
+      mm.revert();
+    };
+  }, [tab, auditSubView, auditData, clients.length, history.length]);
 
   const handleThemeChange = (newTheme: AppTheme) => {
     if (newTheme === theme) return;
@@ -329,32 +330,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     });
   }, [auditData?.unified_assets, assetSearch, assetStatusFilter]);
 
-  const filteredHistory = useMemo(() => {
-    const term = normalizeSearch(historySearch);
-    return history.filter((item) => {
-      if (historyMonthFilter && !item.reference_month.includes(historyMonthFilter.trim())) {
-        return false;
-      }
-      if (!term) return true;
-      const haystack = normalizeSearch(
-        `${item.client_name} ${item.reference_month} ${item.template_name} ${item.sha256_hash} ${item.generated_by}`
-      );
-      return term.split(/\s+/).every((token) => haystack.includes(token));
-    });
-  }, [history, historySearch, historyMonthFilter]);
-
-  const filteredAdminClients = useMemo(() => {
-    const term = normalizeSearch(adminEcoSearch);
-    return clients.filter((c) => {
-      if (adminCnjOnly && !c.is_cartorio) return false;
-      if (!term) return true;
-      const haystack = normalizeSearch(
-        `${c.display_name} ${c.glpi_entity_id} ${c.bitdefender_company_id || ""} ${c.zabbix_host_slug || ""}`
-      );
-      return term.split(/\s+/).every((token) => haystack.includes(token));
-    });
-  }, [clients, adminEcoSearch, adminCnjOnly]);
-
   const backupChannels = auditData?.backup_summary?.active_channels ?? [];
   const cnjTasks = auditData?.provimento_cnj?.tasks ?? [];
   const plantaoObitoList = auditData?.plantao_obito ?? [];
@@ -367,7 +342,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-2 rounded-xl theme-nav-inactive cursor-pointer"
+            className="lg:hidden h-9 w-9 flex items-center justify-center rounded-xl theme-nav-inactive cursor-pointer"
             aria-label="Fechar menu"
           >
             <X className="w-5 h-5" />
@@ -384,7 +359,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               setTab("audit");
               if (window.innerWidth < 1024) setSidebarOpen(false);
             }}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            className={`w-full ui-btn justify-start ${
               tab === "audit" ? "theme-accent-bg" : "theme-nav-inactive"
             }`}
           >
@@ -398,15 +373,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               setTab("history");
               if (window.innerWidth < 1024) setSidebarOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+            className={`w-full ui-btn justify-between ${
               tab === "history" ? "theme-accent-bg" : "theme-nav-inactive"
             }`}
           >
-            <span className="flex items-center gap-3">
+            <span className="flex items-center gap-2.5">
               <History className="w-4 h-4 shrink-0" />
               Histórico de PDFs
             </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full theme-pill">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full theme-pill tabular-nums-strict">
               {history.length}
             </span>
           </button>
@@ -418,11 +393,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 setTab("admin");
                 if (window.innerWidth < 1024) setSidebarOpen(false);
               }}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`w-full ui-btn justify-between ${
                 tab === "admin" ? "theme-accent-bg" : "theme-nav-inactive"
               }`}
             >
-              <span className="flex items-center gap-3">
+              <span className="flex items-center gap-2.5">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 Administração
               </span>
@@ -433,10 +408,13 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
           )}
         </div>
 
-        <div className="pt-4 border-t border-current/15 space-y-2.5">
+        <div
+          className="pt-4 border-t space-y-2.5"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
           <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest theme-text-muted px-1">
             <Palette className="w-3.5 h-3.5 theme-accent-text" />
-            Aparência & Tema
+            Aparência &amp; Tema
           </div>
           <AnimatedSelect
             value={theme}
@@ -447,7 +425,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         </div>
       </div>
 
-      <div className="pt-4 border-t border-current/15 text-[11px] font-mono theme-text-muted space-y-1">
+      <div
+        className="pt-4 border-t text-[11px] font-mono theme-text-muted space-y-1"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
         <div className="flex items-center justify-between">
           <span>Perfil Ativo:</span>
           <span className="font-bold theme-accent-text uppercase">
@@ -469,7 +450,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   ];
 
   return (
-    <div className="relative min-h-screen flex overflow-x-hidden">
+    <div className="relative min-h-[100svh] w-full flex overflow-x-clip">
+      {(collecting || exporting) && (
+        <div
+          className="route-progress-bar"
+          role="progressbar"
+          aria-label={collecting ? "Coletando telemetria" : "Gerando PDF oficial"}
+        />
+      )}
+
       <HeroShaderCanvas theme={theme} />
 
       <AnimatePresence>
@@ -492,11 +481,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       <AnimatePresence>
         {toast && (
           <motion.div
+            role="status"
             initial={{ opacity: 0, y: -24, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -24, scale: 0.96 }}
-            style={{ backgroundColor: "var(--bg-surface-strong)" }}
-            className="fixed top-20 right-5 z-50 px-5 py-3 rounded-2xl border border-current/20 text-xs font-bold shadow-2xl theme-text-primary"
+            style={{
+              backgroundColor: "var(--bg-surface-strong)",
+              borderColor: "var(--border-strong)",
+            }}
+            className="fixed top-20 right-5 z-50 px-5 py-3 rounded-2xl border text-xs font-bold shadow-2xl theme-text-primary"
           >
             {toast}
           </motion.div>
@@ -507,12 +500,12 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         {sidebarOpen && (
           <motion.aside
             initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 268, opacity: 1 }}
+            animate={{ width: 276, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
             className="hidden lg:block shrink-0 relative z-20 overflow-hidden"
           >
-            <div className="w-[268px] p-4 h-screen sticky top-0">
+            <div className="w-[276px] p-4 h-[100svh] sticky top-0">
               <div className="squircle-card h-full">
                 <SidebarBody />
               </div>
@@ -534,8 +527,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               animate={{ x: 0 }}
               exit={{ x: -280 }}
               transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-              style={{ backgroundColor: "var(--bg-surface-strong)" }}
-              className="w-72 h-full border-r border-current/15 shadow-2xl theme-text-primary"
+              style={{
+                backgroundColor: "var(--bg-surface-strong)",
+                borderColor: "var(--border-subtle)",
+              }}
+              className="w-72 h-full border-r shadow-2xl theme-text-primary"
             >
               <SidebarBody />
             </motion.div>
@@ -544,15 +540,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         )}
       </AnimatePresence>
 
-      <div className="flex-1 min-w-0 flex flex-col justify-between relative z-10 min-h-screen">
-        <div>
-          <header className="sticky top-0 z-30 px-4 sm:px-6 pt-4">
+      <div className="flex-1 min-w-0 flex flex-col justify-between relative z-10 min-h-[100svh]">
+        <div className="w-full">
+          <header className="sticky top-0 z-30 w-full px-[var(--gutter-inline)] pt-4">
             <div className="squircle-card px-4 sm:px-5 h-16 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setSidebarOpen((prev) => !prev)}
-                  className="p-2.5 rounded-xl theme-pill hover:opacity-85 transition cursor-pointer"
+                  className="h-10 w-10 flex items-center justify-center rounded-xl theme-pill hover:opacity-85 transition cursor-pointer"
                   title={sidebarOpen ? "Recolher menu lateral" : "Expandir menu lateral"}
                   aria-label="Alternar menu lateral"
                 >
@@ -573,7 +569,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   <SoftlanBrand subtitle="Audit" compact />
                 </div>
 
-                <div className="hidden xl:flex items-center gap-2 text-xs font-mono theme-text-muted pl-2 border-l border-current/15">
+                <div
+                  className="hidden xl:flex items-center gap-2 text-xs font-mono theme-text-muted pl-3 border-l"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   <span>
                     {tab === "audit" && "ESTÚDIO DE AUDITORIA MENSAL"}
@@ -617,10 +616,16 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                       initial={{ opacity: 0, y: -6, scale: 0.97 }}
                       animate={{ opacity: 1, y: 6, scale: 1 }}
                       exit={{ opacity: 0, y: -6, scale: 0.97 }}
-                      style={{ backgroundColor: "var(--bg-surface-strong)" }}
-                      className="absolute right-0 mt-1 w-64 rounded-2xl border border-current/15 shadow-2xl p-3 space-y-2 z-50 theme-text-primary"
+                      style={{
+                        backgroundColor: "var(--bg-surface-strong)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                      className="absolute right-0 mt-1 w-64 rounded-2xl border shadow-2xl p-3 space-y-2 z-50 theme-text-primary"
                     >
-                      <div className="px-2 py-1.5 border-b border-current/10">
+                      <div
+                        className="px-2 py-1.5 border-b"
+                        style={{ borderColor: "var(--border-subtle)" }}
+                      >
                         <div className="text-xs font-bold truncate">{user.name}</div>
                         <div className="text-[11px] font-mono theme-text-muted truncate">
                           {user.sub}
@@ -634,17 +639,17 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             setTab("admin");
                             setAccountMenuOpen(false);
                           }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold theme-nav-inactive transition cursor-pointer"
+                          className="w-full ui-btn ui-btn-sm justify-start theme-nav-inactive"
                         >
                           <UserCog className="w-4 h-4 theme-accent-text" />
-                          Gerenciar Ecossistemas & Usuários
+                          Gerenciar Ecossistemas &amp; Usuários
                         </button>
                       )}
 
                       <button
                         type="button"
                         onClick={onLogout}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/15 transition cursor-pointer"
+                        className="w-full ui-btn ui-btn-sm justify-start text-red-500 hover:bg-red-500/15"
                       >
                         <LogOut className="w-4 h-4" />
                         Encerrar Sessão
@@ -656,7 +661,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
             </div>
           </header>
 
-          <main className="px-4 sm:px-6 py-6 max-w-[1560px] w-full mx-auto">
+          <main ref={mainContentRef} className="w-full px-[var(--gutter-inline)] py-6">
             <AnimatePresence mode="wait">
               {tab === "audit" && (
                 <motion.div
@@ -665,7 +670,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -12 }}
                   transition={{ duration: 0.25 }}
-                  className="space-y-5"
+                  className="space-y-5 w-full"
                 >
                   {/* Barra de Seleção de Cliente e Competência */}
                   <section className="squircle-card p-5 grid md:grid-cols-12 gap-4 items-end relative z-20">
@@ -699,7 +704,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         type="button"
                         disabled={!selectedClientId || collecting}
                         onClick={handleCollect}
-                        className="flex-1 flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl theme-accent-bg disabled:opacity-50 text-sm font-bold transition cursor-pointer"
+                        className="flex-1 ui-btn theme-accent-bg"
                       >
                         <RefreshCw className={`w-4 h-4 ${collecting ? "animate-spin" : ""}`} />
                         {collecting ? "Coletando APIs..." : "Coletar Dados"}
@@ -707,7 +712,27 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                     </div>
                   </section>
 
-                  {clients.length === 0 ? (
+                  {/* Skeleton Estrutural Animado durante a Coleta */}
+                  {collecting ? (
+                    <div className="space-y-5" aria-busy="true" aria-label="Consolidando telemetria">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                        {[1, 2, 3, 4].map((i) => (
+                          <div key={i} className="squircle-card p-5 space-y-4">
+                            <div className="flex justify-between items-center">
+                              <div className="h-3.5 w-28 ui-skeleton" />
+                              <div className="h-9 w-9 ui-skeleton rounded-xl" />
+                            </div>
+                            <div className="h-8 w-36 ui-skeleton" />
+                            <div className="h-3 w-44 ui-skeleton" />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="squircle-card p-6 space-y-4">
+                        <div className="h-4 w-56 ui-skeleton" />
+                        <div className="h-28 w-full ui-skeleton" />
+                      </div>
+                    </div>
+                  ) : clients.length === 0 ? (
                     <div className="squircle-card p-10 text-center space-y-4">
                       <EmptyAuditStudioIllustration />
                       <p className="text-sm theme-text-muted">
@@ -717,7 +742,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         <button
                           type="button"
                           onClick={() => setTab("admin")}
-                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl theme-accent-bg text-xs font-bold cursor-pointer"
+                          className="ui-btn theme-accent-bg"
                         >
                           <Plus className="w-4 h-4" />
                           Ir para Administração e Vincular Cliente
@@ -738,14 +763,14 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                     )
                   )}
 
-                  {auditData && (
+                  {!collecting && auditData && (
                     <motion.div
                       initial={{ opacity: 0, y: 14 }}
                       animate={{ opacity: 1, y: 0 }}
                       className="space-y-5"
                     >
                       {/* Barra Horizontal Compacta: Seções do PDF + Template + Exportação */}
-                      <section className="squircle-card p-4 sm:p-5 space-y-4">
+                      <section className="squircle-card scroll-card p-4 sm:p-5 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-4">
                           <div className="flex items-center gap-2.5">
                             <SlidersHorizontal className="w-4 h-4 theme-accent-text shrink-0" />
@@ -760,7 +785,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2.5">
-                            <div className="w-52">
+                            <div className="w-56">
                               <AnimatedSelect
                                 value=""
                                 onChange={applyTemplate}
@@ -774,19 +799,20 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             </div>
 
                             {isAdmin && (
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-2">
                                 <input
                                   type="text"
                                   value={newTplName}
                                   onChange={(e) => setNewTplName(e.target.value)}
                                   placeholder="Novo padrão..."
-                                  className="theme-input rounded-xl px-3 py-2 text-xs w-36"
+                                  className="ui-control w-40"
                                 />
                                 <button
                                   type="button"
                                   onClick={handleSaveTemplate}
-                                  className="p-2 rounded-xl theme-pill hover:opacity-85 cursor-pointer"
+                                  className="ui-btn ui-btn-secondary px-3"
                                   title="Salvar padrão"
+                                  aria-label="Salvar padrão de relatório"
                                 >
                                   <BookmarkPlus className="w-4 h-4 theme-accent-text" />
                                 </button>
@@ -797,7 +823,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               type="button"
                               disabled={exporting}
                               onClick={handleExportPdf}
-                              className="py-2.5 px-5 rounded-xl theme-accent-bg font-extrabold text-xs flex items-center gap-2 transition cursor-pointer shadow-lg"
+                              className="ui-btn theme-accent-bg shadow-lg"
                             >
                               <FileDown className="w-4 h-4" />
                               {exporting ? "Gerando PDF..." : "Gerar e Baixar PDF Oficial"}
@@ -806,7 +832,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         </div>
 
                         {/* Pílulas Interativas de Seções do PDF */}
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-current/10">
+                        <div
+                          className="flex flex-wrap items-center gap-2 pt-3 border-t"
+                          style={{ borderColor: "var(--border-subtle)" }}
+                        >
                           {sectionToggles.map((toggle) => {
                             const active = Boolean(auditData[toggle.key]);
                             return (
@@ -816,8 +845,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 onClick={() =>
                                   setAuditData({ ...auditData, [toggle.key]: !active })
                                 }
-                                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                                  active ? "theme-accent-bg" : "theme-pill opacity-70 hover:opacity-100"
+                                className={`ui-btn ui-btn-sm ${
+                                  active
+                                    ? "theme-accent-bg"
+                                    : "ui-btn-secondary opacity-75 hover:opacity-100"
                                 }`}
                               >
                                 <span
@@ -832,16 +863,16 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         </div>
                       </section>
 
-                      {/* KPIs Executivos em 4 Colunas Balanceadas (100% da largura) */}
+                      {/* KPIs Executivos em 4 Colunas Balanceadas (Full-Width) */}
                       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                        <div className="squircle-card p-5 flex flex-col justify-between">
+                        <div className="squircle-card scroll-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
                             <span className="font-mono uppercase">Chamados GLPI</span>
                             <SuperellipseTile size="sm" tone="accent">
                               <IconGlpiService className="w-5 h-5" />
                             </SuperellipseTile>
                           </div>
-                          <div className="text-3xl font-black">
+                          <div className="text-3xl font-black tabular-nums-strict">
                             {auditData.glpi_summary?.total_resolved ?? 0}
                             <span className="text-sm font-normal theme-text-muted">
                               {" "}
@@ -850,7 +881,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </div>
                         </div>
 
-                        <div className="squircle-card p-5 flex flex-col justify-between">
+                        <div className="squircle-card scroll-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
                             <span className="font-mono uppercase">Bitdefender Licenças</span>
                             <SuperellipseTile size="sm" tone="emerald">
@@ -858,7 +889,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             </SuperellipseTile>
                           </div>
                           <div>
-                            <div className="text-3xl font-black text-emerald-500">
+                            <div className="text-3xl font-black text-emerald-500 tabular-nums-strict">
                               {auditData.bitdefender_summary
                                 ? `${
                                     auditData.bitdefender_summary.used_seats ??
@@ -869,7 +900,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                   }`
                                 : "N/A"}
                             </div>
-                            <div className="text-[11px] theme-text-muted mt-1">
+                            <div className="text-[11px] theme-text-muted mt-1 tabular-nums-strict">
                               {auditData.bitdefender_summary
                                 ? `Validade: ${
                                     auditData.bitdefender_summary.expiration_date || "Não informada"
@@ -881,7 +912,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </div>
                         </div>
 
-                        <div className="squircle-card p-5 flex flex-col justify-between">
+                        <div className="squircle-card scroll-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
                             <span className="font-mono uppercase">SLA Backups (30d)</span>
                             <SuperellipseTile size="sm" tone="sky">
@@ -889,12 +920,12 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             </SuperellipseTile>
                           </div>
                           <div>
-                            <div className="text-3xl font-black">
+                            <div className="text-3xl font-black tabular-nums-strict">
                               {auditData.backup_summary && backupChannels.length > 0
                                 ? `${auditData.backup_summary.overall_sla_percent ?? 100}%`
                                 : "N/A"}
                             </div>
-                            <div className="text-[11px] theme-text-muted mt-1">
+                            <div className="text-[11px] theme-text-muted mt-1 tabular-nums-strict">
                               {auditData.backup_summary
                                 ? `${backupChannels.length} camadas auditadas`
                                 : "Host Zabbix não vinculado"}
@@ -902,7 +933,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </div>
                         </div>
 
-                        <div className="squircle-card p-5 flex flex-col justify-between">
+                        <div className="squircle-card scroll-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
                             <span className="font-mono uppercase">Ativos Consolidados</span>
                             <SuperellipseTile size="sm" tone="accent">
@@ -910,7 +941,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             </SuperellipseTile>
                           </div>
                           <div>
-                            <div className="text-3xl font-black">
+                            <div className="text-3xl font-black tabular-nums-strict">
                               {auditData.unified_assets?.length ?? 0}
                             </div>
                             <div className="text-[11px] theme-text-muted mt-1">
@@ -920,7 +951,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         </div>
                       </section>
 
-                      {/* Abas Rápidas de Foco para Reduzir Scroll */}
+                      {/* Abas Rápidas de Foco */}
                       <div className="flex flex-wrap items-center gap-2">
                         {[
                           { id: "all", label: "Visão Completa (Bento Grid)", icon: LayoutGrid },
@@ -943,8 +974,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                   sub.id as "all" | "executive" | "backups" | "assets"
                                 )
                               }
-                              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                                active ? "theme-accent-bg" : "squircle-card theme-text-muted hover:opacity-90"
+                              className={`ui-btn ui-btn-sm ${
+                                active ? "theme-accent-bg" : "ui-btn-secondary"
                               }`}
                             >
                               <IconComp className="w-3.5 h-3.5" />
@@ -954,11 +985,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         })}
                       </div>
 
-                      {/* Bento Row 2: Parecer Executivo (7 cols) + Provimento CNJ / Plantão Óbito (5 cols) */}
+                      {/* Bento Row 2: Parecer Executivo + Provimento CNJ / Plantão Óbito */}
                       {(auditSubView === "all" || auditSubView === "executive") && (
                         <div className="grid xl:grid-cols-12 gap-5 items-start">
                           <div
-                            className={`squircle-card p-6 space-y-3 ${
+                            className={`squircle-card scroll-card p-6 space-y-3 ${
                               (auditData.show_provimento_cnj &&
                                 auditData.provimento_cnj?.has_project) ||
                               (auditData.show_plantao_obito && plantaoObitoList.length > 0)
@@ -970,12 +1001,12 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               Parecer Executivo da Engenharia (Editável)
                             </label>
                             <textarea
-                              rows={5}
+                              rows={6}
                               value={auditData.executive_summary || ""}
                               onChange={(e) =>
                                 setAuditData({ ...auditData, executive_summary: e.target.value })
                               }
-                              className="w-full theme-input rounded-xl p-4 text-sm leading-relaxed"
+                              className="w-full theme-input !h-auto rounded-xl p-4 text-sm leading-relaxed"
                             />
                           </div>
 
@@ -985,10 +1016,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             <div className="xl:col-span-5 space-y-5">
                               {auditData.show_provimento_cnj &&
                                 auditData.provimento_cnj?.has_project && (
-                                  <div className="squircle-card p-6 space-y-4">
+                                  <div className="squircle-card scroll-card p-6 space-y-4">
                                     <div className="flex items-center justify-between gap-3">
                                       <div>
-                                        <span className="text-[11px] font-mono theme-accent-text uppercase">
+                                        <span className="text-[11px] font-mono theme-accent-text uppercase tabular-nums-strict">
                                           Adequação Normativa • Ticket #
                                           {auditData.provimento_cnj.ticket_id}
                                         </span>
@@ -996,7 +1027,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                           {auditData.provimento_cnj.project_title}
                                         </h3>
                                       </div>
-                                      <span className="text-2xl font-black theme-accent-text shrink-0">
+                                      <span className="text-2xl font-black theme-accent-text shrink-0 tabular-nums-strict">
                                         {auditData.provimento_cnj.progress_percent}%
                                       </span>
                                     </div>
@@ -1022,10 +1053,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 )}
 
                               {auditData.show_plantao_obito && plantaoObitoList.length > 0 && (
-                                <div className="squircle-card p-6 space-y-4">
+                                <div className="squircle-card scroll-card p-6 space-y-4">
                                   <div className="flex items-center gap-2">
                                     <HeartPulse className="w-4 h-4 theme-accent-text" />
-                                    <h3 className="text-xs font-bold uppercase tracking-wider">
+                                    <h3 className="text-xs font-bold uppercase tracking-wider tabular-nums-strict">
                                       Plantão do Óbito ({plantaoObitoList.length})
                                     </h3>
                                   </div>
@@ -1044,7 +1075,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                             {po.status}
                                           </span>
                                         </div>
-                                        <div className="text-[11px] font-mono theme-text-muted">
+                                        <div className="text-[11px] font-mono theme-text-muted tabular-nums-strict">
                                           {po.opened_at} → {po.closed_at} • {po.technician}
                                         </div>
                                         <div className="text-xs leading-relaxed opacity-90">
@@ -1065,7 +1096,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         auditData.show_backups &&
                         auditData.backup_summary &&
                         backupChannels.length > 0 && (
-                          <section className="squircle-card p-6 space-y-4">
+                          <section className="squircle-card scroll-card p-6 space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2">
                                 <HardDrive className="w-4 h-4 theme-accent-text" />
@@ -1074,12 +1105,12 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                   {auditData.backup_summary.host_slug})
                                 </h3>
                               </div>
-                              <span className="text-xs font-mono theme-accent-text font-bold">
+                              <span className="text-xs font-mono theme-accent-text font-bold tabular-nums-strict">
                                 SLA Competência: {auditData.backup_summary.overall_sla_percent}%
                               </span>
                             </div>
 
-                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
                               {backupChannels.map((ch) => (
                                 <div
                                   key={ch.channel}
@@ -1099,7 +1130,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                       {ch.status}
                                     </span>
                                   </div>
-                                  <div className="mt-1.5 flex items-center justify-between text-[11px] font-mono theme-text-muted">
+                                  <div className="mt-1.5 flex items-center justify-between text-[11px] font-mono theme-text-muted tabular-nums-strict">
                                     <span>SLA: {ch.sla_30d_percent}%</span>
                                     <span>{ch.last_check}</span>
                                   </div>
@@ -1121,11 +1152,14 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             </div>
 
                             {(auditData.backup_summary.disk_usage?.length ?? 0) > 0 && (
-                              <div className="pt-3 border-t border-current/10 space-y-2">
+                              <div
+                                className="pt-3 border-t space-y-2"
+                                style={{ borderColor: "var(--border-subtle)" }}
+                              >
                                 <div className="text-[11px] font-mono uppercase tracking-wider theme-text-muted">
                                   Ocupação de Disco &amp; Armazenamento Monitorado (%)
                                 </div>
-                                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
                                   {auditData.backup_summary.disk_usage.map((d) => {
                                     const isCloudOrNas =
                                       d.volume.toLowerCase().includes("replica") ||
@@ -1146,7 +1180,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                             )}
                                             <span className="truncate">{d.volume}</span>
                                           </span>
-                                          <span className="font-mono shrink-0">
+                                          <span className="font-mono shrink-0 tabular-nums-strict">
                                             {d.used_percent}%
                                           </span>
                                         </div>
@@ -1171,16 +1205,16 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </section>
                         )}
 
-                      {/* Bento Row 4: Inventário Unificado & Telemetria Bitdefender (Full-Width + Mobile Cards) */}
+                      {/* Bento Row 4: Inventário Unificado & Telemetria Bitdefender (Full-Width) */}
                       {(auditSubView === "all" || auditSubView === "assets") &&
                         (auditData.show_glpi_inventory || auditData.show_bitdefender) &&
                         (auditData.unified_assets?.length ?? 0) > 0 && (
-                          <section className="squircle-card p-5 sm:p-6 space-y-5">
+                          <section className="squircle-card scroll-card p-5 sm:p-6 space-y-5">
                             <div className="flex flex-wrap items-center justify-between gap-4">
                               <div className="flex items-center gap-2.5">
                                 <Cpu className="w-5 h-5 theme-accent-text shrink-0" />
                                 <div>
-                                  <h3 className="text-sm font-bold uppercase tracking-wider">
+                                  <h3 className="text-sm font-bold uppercase tracking-wider tabular-nums-strict">
                                     Inventário Unificado &amp; Telemetria Bitdefender (
                                     {filteredUnifiedAssets.length} /{" "}
                                     {auditData.unified_assets.length} ativos)
@@ -1194,17 +1228,17 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
 
                               <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                                 <div className="relative flex-1 sm:flex-initial">
-                                  <Search className="w-3.5 h-3.5 theme-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                                  <Search className="w-4 h-4 theme-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                                   <input
                                     type="text"
                                     value={assetSearch}
                                     onChange={(e) => setAssetSearch(e.target.value)}
                                     placeholder="Buscar hostname, IP, ID, CPU, SO..."
-                                    className="theme-input rounded-xl pl-8 pr-3 py-2 text-xs w-full sm:w-64"
+                                    className="ui-control !pl-10 w-full sm:w-72"
                                   />
                                 </div>
 
-                                <div className="flex items-center gap-1 p-1 rounded-xl theme-pill text-[11px]">
+                                <div className="flex items-center gap-1 p-1 rounded-xl theme-pill">
                                   {[
                                     { id: "all", label: "Todos" },
                                     { id: "protected", label: "Protegidos" },
@@ -1216,7 +1250,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                       onClick={() =>
                                         setAssetStatusFilter(f.id as "all" | "protected" | "blocked")
                                       }
-                                      className={`px-3 py-1 rounded-lg font-semibold transition cursor-pointer ${
+                                      className={`ui-btn ui-btn-sm ${
                                         assetStatusFilter === f.id
                                           ? "theme-accent-bg"
                                           : "theme-text-muted hover:opacity-85"
@@ -1229,7 +1263,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               </div>
                             </div>
 
-                            {/* Visualização Mobile/Tablet (< 768px): Cards Individuais Empilhados */}
+                            {/* Visualização Mobile/Tablet (< 768px) */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:hidden">
                               {filteredUnifiedAssets.map((asset) => {
                                 const serverType = isServerAsset(asset.hostname, asset.os);
@@ -1247,7 +1281,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                         )}
                                         <div>
                                           <div className="text-xs font-bold">{asset.hostname}</div>
-                                          <div className="text-[10px] font-mono theme-text-muted">
+                                          <div className="text-[10px] font-mono theme-text-muted tabular-nums-strict">
                                             IP: {asset.ip} • ID: {asset.endpoint_id.slice(0, 10)}
                                           </div>
                                         </div>
@@ -1263,11 +1297,14 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                       </span>
                                     </div>
 
-                                    <div className="text-[11px] theme-text-muted space-y-1 pt-1 border-t border-current/10">
+                                    <div
+                                      className="text-[11px] theme-text-muted space-y-1 pt-1.5 border-t"
+                                      style={{ borderColor: "var(--border-subtle)" }}
+                                    >
                                       <div>
                                         <strong>CPU:</strong> {asset.cpu}
                                       </div>
-                                      <div className="flex items-center justify-between">
+                                      <div className="flex items-center justify-between tabular-nums-strict">
                                         <span>
                                           <strong>RAM:</strong>{" "}
                                           <span className="theme-accent-text font-mono font-bold">
@@ -1287,10 +1324,13 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               })}
                             </div>
 
-                            {/* Visualização Desktop (>= 768px): Tabela Ampla e Escaneável */}
+                            {/* Visualização Desktop (>= 768px) */}
                             <div className="hidden md:block overflow-x-auto">
                               <table className="w-full text-left text-xs">
-                                <thead className="border-b border-current/15 theme-text-muted font-mono text-[10px] uppercase">
+                                <thead
+                                  className="border-b theme-text-muted font-mono text-[10px] uppercase"
+                                  style={{ borderColor: "var(--border-subtle)" }}
+                                >
                                   <tr>
                                     <th className="py-3 pr-4">Estação / Hostname</th>
                                     <th className="py-3 pr-4">Endereço IP</th>
@@ -1308,7 +1348,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                     return (
                                       <tr
                                         key={`${asset.hostname}-${asset.endpoint_id}`}
-                                        className="hover:bg-current/[0.03] transition-colors"
+                                        className="hover:bg-[var(--bg-hover)] transition-colors"
                                       >
                                         <td className="py-3 pr-4 whitespace-nowrap">
                                           <div className="flex items-center gap-2.5">
@@ -1319,16 +1359,16 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                             )}
                                             <div>
                                               <div className="font-bold">{asset.hostname}</div>
-                                              <div className="text-[10px] font-mono theme-text-muted">
+                                              <div className="text-[10px] font-mono theme-text-muted tabular-nums-strict">
                                                 ID EDR: {asset.endpoint_id.slice(0, 10)}
                                               </div>
                                             </div>
                                           </div>
                                         </td>
-                                        <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">
+                                        <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap tabular-nums-strict">
                                           {asset.ip}
                                         </td>
-                                        <td className="py-3 pr-4 theme-text-muted max-w-[240px]">
+                                        <td className="py-3 pr-4 theme-text-muted max-w-[260px]">
                                           {asset.cpu !== "-" ? (
                                             asset.cpu
                                           ) : (
@@ -1337,7 +1377,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                             </span>
                                           )}
                                         </td>
-                                        <td className="py-3 pr-4 whitespace-nowrap">
+                                        <td className="py-3 pr-4 whitespace-nowrap tabular-nums-strict">
                                           {asset.ram !== "-" ? (
                                             <span className="px-2 py-0.5 rounded-md theme-pill theme-accent-text font-mono font-bold text-[11px]">
                                               {asset.ram}
@@ -1346,13 +1386,13 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                             <span className="theme-text-muted">-</span>
                                           )}
                                         </td>
-                                        <td className="py-3 pr-4 theme-text-muted max-w-[190px]">
+                                        <td className="py-3 pr-4 theme-text-muted max-w-[200px]">
                                           {asset.gpu !== "-" ? asset.gpu : "-"}
                                         </td>
                                         <td className="py-3 pr-4 theme-text-muted whitespace-nowrap">
                                           {asset.os}
                                         </td>
-                                        <td className="py-3 pr-4 text-center font-mono font-bold">
+                                        <td className="py-3 pr-4 text-center font-mono font-bold tabular-nums-strict">
                                           {asset.blocked_count}
                                         </td>
                                         <td className="py-3 whitespace-nowrap">
@@ -1381,315 +1421,42 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               )}
 
               {tab === "history" && (
-                <motion.section
-                  key="tab-history"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  className="squircle-card p-6 space-y-5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <h2 className="text-lg font-bold">
-                        Histórico Imutável de Relatórios Gerados
-                      </h2>
-                      <p className="text-xs theme-text-muted">
-                        Pesquise por cliente, competência, modelo ou assinatura SHA-256.
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 theme-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={historySearch}
-                          onChange={(e) => setHistorySearch(e.target.value)}
-                          placeholder="Pesquisar cliente, hash ou autor..."
-                          className="theme-input rounded-xl pl-8 pr-3 py-2 text-xs w-64"
-                        />
-                      </div>
-
-                      <input
-                        type="month"
-                        value={historyMonthFilter}
-                        onChange={(e) => setHistoryMonthFilter(e.target.value)}
-                        className="theme-input rounded-xl px-3 py-2 text-xs"
-                        title="Filtrar por competência"
-                      />
-
-                      {(historySearch || historyMonthFilter) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHistorySearch("");
-                            setHistoryMonthFilter("");
-                          }}
-                          className="px-3 py-2 rounded-xl theme-pill text-xs font-semibold cursor-pointer"
-                        >
-                          Limpar
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {filteredHistory.length === 0 ? (
-                    <div className="py-10 text-center space-y-3">
-                      <EmptyHistoryVaultIllustration />
-                      <p className="text-sm theme-text-muted">
-                        Nenhum relatório encontrado para os critérios pesquisados.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-current/10">
-                      {filteredHistory.map((item) => (
-                        <div
-                          key={item.id}
-                          className="py-4 flex flex-wrap items-center justify-between gap-4"
-                        >
-                          <div className="space-y-1">
-                            <div className="text-sm font-bold">{item.client_name}</div>
-                            <div className="text-xs theme-text-muted font-mono">
-                              Competência: {item.reference_month} • Modelo: {item.template_name}
-                            </div>
-                            <CryptographicAuditSeal hash={item.sha256_hash} />
-                          </div>
-
-                          <div className="flex items-center gap-2.5">
-                            <a
-                              href={`/api/v1/audit/history/${item.id}/reprint`}
-                              className="px-4 py-2 rounded-xl theme-accent-bg text-xs font-semibold transition"
-                            >
-                              Baixar 2ª Via PDF
-                            </a>
-
-                            {isAdmin && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteHistory(item)}
-                                className="p-2 rounded-xl theme-pill hover:bg-red-500/20 text-red-500 transition cursor-pointer"
-                                title="Excluir relatório do histórico (Admin)"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </motion.section>
+                <HistoryTab
+                  history={history}
+                  isAdmin={isAdmin}
+                  defaultMonth={referenceMonth}
+                  onDeleteHistory={handleDeleteHistory}
+                />
               )}
 
               {tab === "admin" && isAdmin && (
-                <motion.div
-                  key="tab-admin"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  className="space-y-8"
-                >
-                  <section className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                      <div>
-                        <h2 className="text-xl font-bold">
-                          Gestão de Ecossistemas (Banco de Dados)
-                        </h2>
-                        <p className="text-xs theme-text-muted">
-                          Crie, pesquise, edite ou exclua vínculos entre GLPI, Bitdefender e Zabbix.
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 theme-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            value={adminEcoSearch}
-                            onChange={(e) => setAdminEcoSearch(e.target.value)}
-                            placeholder="Filtrar ecossistema, ID ou slug..."
-                            className="theme-input rounded-xl pl-8 pr-3 py-2 text-xs w-60"
-                          />
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setAdminCnjOnly((prev) => !prev)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                            adminCnjOnly ? "theme-accent-bg" : "theme-pill"
-                          }`}
-                        >
-                          <Filter className="w-3.5 h-3.5" />
-                          Serventias CNJ
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingClient(null);
-                            setModalOpen(true);
-                          }}
-                          className="flex items-center gap-2 px-5 py-2.5 rounded-xl theme-accent-bg text-xs font-bold cursor-pointer"
-                        >
-                          <Plus className="w-4 h-4" />
-                          Criar Novo Ecossistema
-                        </button>
-                      </div>
-                    </div>
-
-                    {filteredAdminClients.length === 0 ? (
-                      <div className="squircle-card p-10 text-center space-y-3">
-                        <EmptyAuditStudioIllustration />
-                        <p className="text-sm theme-text-muted">
-                          Nenhum ecossistema encontrado com os filtros atuais.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
-                        {filteredAdminClients.map((c) => (
-                          <div
-                            key={c.id}
-                            className="squircle-card p-5 flex flex-col justify-between gap-4"
-                          >
-                            <div className="space-y-2.5">
-                              <div className="flex items-start justify-between gap-2">
-                                <h3 className="text-sm font-bold leading-snug">{c.display_name}</h3>
-                                {c.is_cartorio && (
-                                  <span className="px-2 py-0.5 rounded-full theme-pill theme-accent-text text-[10px] font-bold uppercase shrink-0">
-                                    CNJ
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="space-y-1 text-xs font-mono theme-text-muted">
-                                <div className="flex items-center gap-2">
-                                  <Ticket className="w-3.5 h-3.5 theme-accent-text" />
-                                  <span>GLPI Entity: #{c.glpi_entity_id}</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <Shield className="w-3.5 h-3.5 text-emerald-500" />
-                                  <span className="truncate">
-                                    Bitdefender: {c.bitdefender_company_id || "Não vinculado"}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <HardDrive className="w-3.5 h-3.5 text-sky-500" />
-                                  <span>Zabbix: {c.zabbix_host_slug || "Não vinculado"}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="pt-3 border-t border-current/15 flex items-center justify-between">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedClientId(String(c.id));
-                                  setTab("audit");
-                                }}
-                                className="text-xs font-bold theme-accent-text hover:underline cursor-pointer"
-                              >
-                                Abrir no Estúdio →
-                              </button>
-
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingClient(c);
-                                    setModalOpen(true);
-                                  }}
-                                  className="p-2 rounded-xl theme-pill hover:opacity-80 transition cursor-pointer"
-                                  title="Editar ecossistema"
-                                >
-                                  <Pencil className="w-4 h-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteEcosystem(c)}
-                                  className="p-2 rounded-xl theme-pill hover:bg-red-500/20 text-red-500 transition cursor-pointer"
-                                  title="Excluir ecossistema"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-
-                  <section className="squircle-card p-6 space-y-4">
-                    <div>
-                      <h2 className="text-lg font-bold flex items-center gap-2">
-                        <UserCog className="w-5 h-5 theme-accent-text" />
-                        Permissões de Usuários
-                      </h2>
-                      <p className="text-xs theme-text-muted">
-                        Usuários padrão emitem relatórios. Administradores gerenciam ecossistemas e
-                        acessos.
-                      </p>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="border-b border-current/15 theme-text-muted font-mono text-[10px] uppercase">
-                          <tr>
-                            <th className="py-2.5 pr-4">Usuário</th>
-                            <th className="py-2.5 pr-4">E-mail Corporativo</th>
-                            <th className="py-2.5 pr-4">Nível de Acesso</th>
-                            <th className="py-2.5 text-right">Ação</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-current/10">
-                          {managedUsers.map((u) => (
-                            <tr key={u.id}>
-                              <td className="py-3 pr-4 font-bold">{u.name}</td>
-                              <td className="py-3 pr-4 font-mono theme-text-muted">{u.email}</td>
-                              <td className="py-3 pr-4">
-                                <span
-                                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
-                                    u.role === "admin" ? "theme-accent-bg" : "theme-pill"
-                                  }`}
-                                >
-                                  {u.role === "admin" ? "Administrador" : "Usuário Emissor"}
-                                </span>
-                              </td>
-                              <td className="py-3 text-right">
-                                {u.is_env_locked ? (
-                                  <span className="text-[11px] font-mono theme-text-muted">
-                                    Root Admin Protegido
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleRoleToggle(u, u.role === "admin" ? "user" : "admin")
-                                    }
-                                    className="px-3 py-1.5 rounded-xl theme-pill hover:opacity-80 text-xs font-semibold transition cursor-pointer"
-                                  >
-                                    {u.role === "admin"
-                                      ? "Alterar para Usuário"
-                                      : "Promover a Admin"}
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                </motion.div>
+                <AdminTab
+                  clients={clients}
+                  managedUsers={managedUsers}
+                  onOpenAudit={(clientId) => {
+                    setSelectedClientId(clientId);
+                    setTab("audit");
+                  }}
+                  onCreateClient={() => {
+                    setEditingClient(null);
+                    setModalOpen(true);
+                  }}
+                  onEditClient={(client) => {
+                    setEditingClient(client);
+                    setModalOpen(true);
+                  }}
+                  onDeleteClient={handleDeleteEcosystem}
+                  onRoleToggle={handleRoleToggle}
+                />
               )}
             </AnimatePresence>
           </main>
         </div>
 
-        <footer className="px-4 sm:px-6 pb-5 pt-2 max-w-[1560px] w-full mx-auto">
+        <footer className="w-full px-[var(--gutter-inline)] pb-5 pt-2">
           <div className="squircle-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono theme-text-muted">
             <span>© 2026 Gustavo Prestes • Todos os direitos reservados.</span>
-            <span>Monthly Audit Platform • Engenharia & Governança</span>
+            <span>Monthly Audit Platform • Engenharia &amp; Governança</span>
           </div>
         </footer>
       </div>

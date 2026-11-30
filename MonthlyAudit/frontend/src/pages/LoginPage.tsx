@@ -116,35 +116,43 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
 
   return (
     <div
-      className="relative min-h-screen flex flex-col justify-between px-6 py-8"
+      className="relative min-h-[100svh] w-full flex flex-col justify-between px-[var(--gutter-inline)] py-7 overflow-x-clip"
       onMouseMove={(e) => {
         mouseX.set(e.clientX - window.innerWidth / 2);
         mouseY.set(e.clientY - window.innerHeight / 2);
       }}
     >
+      {loading && (
+        <div
+          className="route-progress-bar"
+          role="progressbar"
+          aria-label="Validando credenciais"
+        />
+      )}
+
       <HeroShaderCanvas theme={savedTheme} />
 
       <motion.header
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 max-w-7xl w-full mx-auto flex items-center justify-between"
+        transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full flex items-center justify-between"
       >
         <SoftlanBrand />
 
-        <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full theme-pill text-xs font-mono">
+        <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-full theme-pill text-xs font-mono tabular-nums-strict">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          TELEMETRIA & AUDITORIA v2.6
+          TELEMETRIA &amp; AUDITORIA v2.6
         </div>
       </motion.header>
 
-      <main className="relative z-10 max-w-7xl w-full mx-auto grid lg:grid-cols-12 gap-12 items-center my-auto py-10">
-        <div className="lg:col-span-7 space-y-6">
+      <main className="relative z-10 w-full grid lg:grid-cols-12 gap-10 xl:gap-16 items-center my-auto py-10">
+        <div className="lg:col-span-7 xl:col-span-8 space-y-6">
           <motion.div
             initial={{ opacity: 0, x: -24 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.75, delay: 0.1 }}
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full theme-pill theme-accent-text text-xs font-semibold tracking-wider uppercase"
+            transition={{ duration: 0.7, delay: 0.08 }}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full theme-pill theme-accent-text text-xs font-semibold tracking-wider uppercase"
           >
             <Activity className="w-3.5 h-3.5" />
             Governança • Provimento CNJ • Continuidade
@@ -153,8 +161,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           <motion.h1
             initial={{ opacity: 0, y: 28 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.85, delay: 0.18 }}
-            className="text-4xl sm:text-6xl font-black tracking-tight leading-[1.04] theme-text-primary"
+            transition={{ duration: 0.8, delay: 0.16 }}
+            className="text-4xl sm:text-6xl xl:text-7xl font-black tracking-tight leading-[1.03] theme-text-primary"
           >
             Auditoria técnica de{" "}
             <span className="theme-accent-text">precisão executiva.</span>
@@ -163,8 +171,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           <motion.p
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.85, delay: 0.28 }}
-            className="theme-text-muted text-base sm:text-lg max-w-2xl leading-relaxed"
+            transition={{ duration: 0.8, delay: 0.24 }}
+            className="theme-text-muted text-base sm:text-lg max-w-3xl leading-relaxed"
           >
             Consolidação automatizada de chamados GLPI, cronogramas de adequação ao Provimento CNJ,
             telemetria de endpoints Bitdefender GravityZone e auditoria de backups em nuvem em um
@@ -174,8 +182,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.85, delay: 0.38 }}
-            className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 max-w-xl"
+            transition={{ duration: 0.8, delay: 0.32 }}
+            className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 max-w-2xl"
           >
             {[
               {
@@ -214,8 +222,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           style={{ rotateX, rotateY, transformPerspective: 1100 }}
           initial={{ opacity: 0, scale: 0.94 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.9, delay: 0.22 }}
-          className="lg:col-span-5"
+          transition={{ duration: 0.85, delay: 0.2 }}
+          className="lg:col-span-5 xl:col-span-4"
         >
           <div className="squircle-card p-8 sm:p-10 relative overflow-hidden">
             <div className="flex items-center gap-2 text-xs font-mono theme-accent-text uppercase tracking-widest mb-3">
@@ -224,7 +232,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             </div>
 
             <h2 className="text-2xl font-bold mb-2">Portal de Auditoria</h2>
-            <p className="text-sm theme-text-muted mb-8">
+            <p className="text-sm theme-text-muted mb-8 leading-relaxed">
               Autentique-se utilizando sua conta institucional{" "}
               <span className="font-semibold theme-text-primary">@softlanti.com.br</span> ou
               credencial Root autorizada no Google Workspace.
@@ -239,25 +247,25 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 type="button"
                 disabled={loading}
                 onClick={handleDevLogin}
-                className="w-full py-3 px-5 rounded-full theme-accent-bg font-bold text-sm transition cursor-pointer disabled:opacity-50"
+                className="w-full ui-btn theme-accent-bg"
               >
-                Entrar no Ambiente Local (Modo Teste)
+                {loading ? "Validando credenciais..." : "Entrar no Ambiente Local (Modo Teste)"}
               </button>
-
-              {loading && (
-                <span className="mt-1 text-xs font-mono theme-accent-text animate-pulse">
-                  Validando credenciais...
-                </span>
-              )}
             </div>
 
             {error && (
-              <div className="mt-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-400">
+              <div
+                role="alert"
+                className="mt-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-400"
+              >
                 {error}
               </div>
             )}
 
-            <div className="mt-8 pt-5 border-t border-current/10 flex items-center justify-between text-[11px] theme-text-muted font-mono">
+            <div
+              className="mt-8 pt-5 border-t flex items-center justify-between text-[11px] theme-text-muted font-mono"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
               <span>SSO OAuth 2.0 • TLS 1.3</span>
               <span>© 2026 Gustavo Prestes</span>
             </div>
@@ -265,7 +273,10 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         </motion.div>
       </main>
 
-      <footer className="relative z-10 max-w-7xl w-full mx-auto pt-4 border-t border-current/10 flex flex-wrap justify-between items-center gap-2 text-xs theme-text-muted font-mono">
+      <footer
+        className="relative z-10 w-full pt-4 border-t flex flex-wrap justify-between items-center gap-2 text-xs theme-text-muted font-mono"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
         <span>© 2026 Gustavo Prestes • Todos os direitos reservados.</span>
         <span>Desenvolvido e mantido por Gustavo Prestes</span>
       </footer>

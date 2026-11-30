@@ -1,0 +1,191 @@
+/* ==========================================================================
+   1. DESIGN TOKENS (Primitive -> Semantic -> Component) em OKLCH
+   ========================================================================== */
+:root {
+  /* Primitivos */
+  --brand-hue: 225;
+  --ok-bg-0: oklch(0.14 0.010 var(--brand-hue));
+  --ok-bg-1: oklch(0.18 0.012 var(--brand-hue));
+  --ok-bg-2: oklch(0.22 0.014 var(--brand-hue));
+  --ok-border: oklch(0.98 0.005 var(--brand-hue) / 0.10);
+  --ok-border-strong: oklch(0.98 0.005 var(--brand-hue) / 0.20);
+  --ok-text-primary: oklch(0.96 0.005 var(--brand-hue));
+  --ok-text-secondary: oklch(0.74 0.010 var(--brand-hue));
+  --ok-accent: oklch(0.66 0.18 var(--brand-hue));
+  --ok-accent-hover: oklch(0.72 0.18 var(--brand-hue));
+
+  /* Semânticos */
+  --surface-page: var(--ok-bg-0);
+  --surface-card: var(--ok-bg-1);
+  --surface-control: var(--ok-bg-2);
+  --text-main: var(--ok-text-primary);
+  --text-muted: var(--ok-text-secondary);
+  --action-primary: var(--ok-accent);
+  --action-primary-hover: var(--ok-accent-hover);
+  --focus-ring: oklch(0.78 0.16 var(--brand-hue));
+
+  /* Componentes (Padronização Global) */
+  --control-height: 2.75rem; /* 44px - WCAG 2.2 Target Size */
+  --control-radius: 0.625rem;
+  --control-padding-x: 0.875rem;
+  --card-radius: 1rem;
+  --grid-gap: 1rem;
+  --header-height: 4.5rem;
+  --gutter-inline: clamp(1rem, 3vw, 2.5rem);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--surface-page);
+  color: var(--text-main);
+  overflow-x: clip; /* Preserva position: sticky */
+  scroll-padding-top: calc(var(--header-height) + 1rem);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==========================================================================
+   2. ARQUITETURA FULL-WIDTH (CSS Grid Full-Bleed Breakout)
+   ========================================================================== */
+.app-full-width {
+  display: grid;
+  width: 100%;
+  grid-template-columns:
+    [full-start] var(--gutter-inline)
+    [content-start] minmax(0, 1fr)
+    [content-end] var(--gutter-inline)
+    [full-end];
+}
+
+.app-full-width > * {
+  grid-column: content;
+}
+
+.app-full-width > .full-bleed {
+  grid-column: full;
+  width: 100%;
+}
+
+/* ==========================================================================
+   3. PADRONIZAÇÃO DE CONTROLES (Inputs, Buttons, Selects, Calendário)
+   ========================================================================== */
+.ui-control,
+.ui-input,
+.ui-select-trigger,
+.ui-picker-trigger {
+  height: var(--control-height);
+  padding-inline: var(--control-padding-x);
+  border-radius: var(--control-radius);
+  border: 1px solid var(--ok-border);
+  background-color: var(--surface-control);
+  color: var(--text-main);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 120ms ease;
+}
+
+.ui-control:hover,
+.ui-input:hover,
+.ui-select-trigger:hover,
+.ui-picker-trigger:hover {
+  border-color: var(--ok-border-strong);
+}
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: var(--control-height);
+  padding-inline: 1.125rem;
+  border-radius: var(--control-radius);
+  border: 1px solid transparent;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.ui-btn-primary {
+  background-color: var(--action-primary);
+  color: oklch(0.99 0.005 var(--brand-hue));
+}
+
+.ui-btn-primary:hover {
+  background-color: var(--action-primary-hover);
+  transform: translateY(-1px);
+}
+
+.ui-btn-primary:active {
+  transform: translateY(0);
+}
+
+.ui-btn:focus-visible,
+.ui-control:focus-visible,
+.ui-input:focus-visible,
+.ui-select-trigger:focus-visible,
+.ui-picker-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   4. ANIMAÇÕES DE SCROLL (GPU-only) E LOADING SHIMMER
+   ========================================================================== */
+@keyframes revealUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .scroll-reveal {
+    animation: revealUp linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 24%;
+  }
+}
+
+.ui-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--surface-control);
+  border-radius: var(--control-radius);
+}
+
+.ui-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    oklch(0.98 0.005 var(--brand-hue) / 0.08),
+    transparent
+  );
+  animation: skeletonShimmer 1.4s infinite;
+}
+
+@keyframes skeletonShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal,
+  .ui-skeleton::after,
+  .ui-btn {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}

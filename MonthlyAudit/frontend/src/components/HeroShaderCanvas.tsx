@@ -119,14 +119,19 @@ const FRAGMENT_SHADER = `
 export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const targetPaletteRef = useRef(THEME_PALETTES[theme] || THEME_PALETTES.softlan);
+  const renderStaticRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     targetPaletteRef.current = THEME_PALETTES[theme] || THEME_PALETTES.softlan;
+    renderStaticRef.current?.();
   }, [theme]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reduceMotion = motionQuery.matches;
 
     const getBoxSize = () => ({
       width: container.clientWidth || document.documentElement.clientWidth || window.innerWidth,
@@ -138,8 +143,12 @@ export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: "low-power",
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -170,7 +179,20 @@ export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
     const mesh = new THREE.Mesh(geometry, material);
     scene.add(mesh);
 
+    const renderStaticFrame = () => {
+      const pal = targetPaletteRef.current;
+      uniforms.uBaseColor.value.setRGB(...pal.base);
+      uniforms.uGlowColor.value.setRGB(...pal.glow);
+      uniforms.uLineColor.value.setRGB(...pal.line);
+      renderer.render(scene, camera);
+    };
+
+    renderStaticRef.current = () => {
+      if (reduceMotion) renderStaticFrame();
+    };
+
     const onPointerMove = (e: PointerEvent) => {
+      if (reduceMotion) return;
       const box = getBoxSize();
       targetMouse.set(
         e.clientX / Math.max(box.width, 1),
@@ -182,14 +204,25 @@ export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
       const box = getBoxSize();
       renderer.setSize(box.width, box.height, false);
       uniforms.uAspect.value = box.width / Math.max(box.height, 1);
+      if (reduceMotion) renderStaticFrame();
     };
-
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    window.addEventListener("resize", onResize);
 
     let animId = 0;
     const clock = new THREE.Clock();
+
+    const stopLoop = () => {
+      if (animId) {
+        cancelAnimationFrame(animId);
+        animId = 0;
+      }
+    };
+
     const renderLoop = () => {
+      if (document.hidden || reduceMotion) {
+        animId = 0;
+        return;
+      }
+
       uniforms.uTime.value = clock.getElapsedTime();
 
       // Suavização contínua do cursor e das cores dos temas
@@ -207,12 +240,45 @@ export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
       renderer.render(scene, camera);
       animId = requestAnimationFrame(renderLoop);
     };
-    renderLoop();
+
+    const startLoop = () => {
+      if (reduceMotion) {
+        stopLoop();
+        renderStaticFrame();
+        return;
+      }
+      if (!document.hidden && !animId) {
+        animId = requestAnimationFrame(renderLoop);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      reduceMotion = e.matches;
+      startLoop();
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    motionQuery.addEventListener("change", onMotionChange);
+
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(animId);
+      stopLoop();
+      renderStaticRef.current = null;
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      motionQuery.removeEventListener("change", onMotionChange);
       geometry.dispose();
       material.dispose();
       renderer.dispose();

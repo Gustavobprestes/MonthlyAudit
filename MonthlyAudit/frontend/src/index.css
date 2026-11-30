@@ -6,6 +6,8 @@
     --font-display: "Orbitron", "Exo 2", sans-serif;
     --font-sans: "Exo 2", "Inter", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", monospace;
+
+    /* Tokens de Cor (Semânticos do Tema) */
     --bg-base: #06090f;
     --bg-surface: rgba(14, 21, 35, 0.86);
     --bg-surface-strong: #0c1220;
@@ -13,12 +15,23 @@
     --bg-hover: rgba(255, 255, 255, 0.07);
     --bg-pill: rgba(255, 255, 255, 0.05);
     --border-subtle: rgba(255, 255, 255, 0.11);
+    --border-strong: rgba(255, 255, 255, 0.22);
     --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
     --accent: #ff5a1f;
     --accent-hover: #ff7340;
     --accent-glow: rgba(255, 90, 31, 0.45);
     --accent-contrast: #ffffff;
+
+    /* Tokens de Componentes e Layout Full-Width (Camada 3) */
+    --control-height: 2.75rem; /* 44px - WCAG 2.2 Target Size */
+    --control-height-sm: 2.25rem; /* 36px - Controles compactos */
+    --control-radius: 0.75rem;
+    --control-padding-x: 0.875rem;
+    --card-radius: 1.375rem; /* 22px - Squircle padrão */
+    --header-height: 4.5rem;
+    --gutter-inline: clamp(1rem, 2.5vw, 2.25rem);
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   [data-theme="dracula"] {
@@ -29,6 +42,7 @@
     --bg-hover: rgba(189, 147, 249, 0.12);
     --bg-pill: rgba(189, 147, 249, 0.08);
     --border-subtle: rgba(189, 147, 249, 0.24);
+    --border-strong: rgba(189, 147, 249, 0.42);
     --text-primary: #f8f8f2;
     --text-secondary: #c7a9f9;
     --accent: #ff79c6;
@@ -39,12 +53,13 @@
 
   [data-theme="glass"] {
     --bg-base: #0a111e;
-    --bg-surface: rgba(255, 255, 255, 0.09);
+    --bg-surface: rgba(17, 25, 40, 0.62);
     --bg-surface-strong: rgba(16, 26, 44, 0.94);
-    --bg-input: rgba(255, 255, 255, 0.07);
+    --bg-input: rgba(255, 255, 255, 0.08);
     --bg-hover: rgba(255, 255, 255, 0.14);
     --bg-pill: rgba(255, 255, 255, 0.08);
-    --border-subtle: rgba(255, 255, 255, 0.24);
+    --border-subtle: rgba(255, 255, 255, 0.22);
+    --border-strong: rgba(255, 255, 255, 0.36);
     --text-primary: #ffffff;
     --text-secondary: #cbd5e1;
     --accent: #38bdf8;
@@ -61,6 +76,7 @@
     --bg-hover: rgba(255, 255, 255, 0.08);
     --bg-pill: rgba(255, 255, 255, 0.05);
     --border-subtle: rgba(255, 255, 255, 0.11);
+    --border-strong: rgba(255, 255, 255, 0.22);
     --text-primary: #fafafa;
     --text-secondary: #a1a1aa;
     --accent: #f97316;
@@ -77,6 +93,7 @@
     --bg-hover: rgba(15, 23, 42, 0.06);
     --bg-pill: rgba(15, 23, 42, 0.05);
     --border-subtle: rgba(15, 23, 42, 0.14);
+    --border-strong: rgba(15, 23, 42, 0.28);
     --text-primary: #0f172a;
     --text-secondary: #334155;
     --accent: #ea580c;
@@ -93,6 +110,7 @@
     --bg-hover: rgba(3, 105, 161, 0.08);
     --bg-pill: rgba(3, 105, 161, 0.06);
     --border-subtle: rgba(2, 132, 199, 0.22);
+    --border-strong: rgba(2, 132, 199, 0.4);
     --text-primary: #082f49;
     --text-secondary: #0369a1;
     --accent: #0284c7;
@@ -109,6 +127,7 @@
     --bg-hover: rgba(0, 240, 255, 0.1);
     --bg-pill: rgba(0, 240, 255, 0.07);
     --border-subtle: rgba(0, 240, 255, 0.28);
+    --border-strong: rgba(0, 240, 255, 0.5);
     --text-primary: #fdf4ff;
     --text-secondary: #38f6ff;
     --accent: #fcee0a;
@@ -117,53 +136,169 @@
     --accent-contrast: #070312;
   }
 
+  html {
+    background-color: var(--bg-base);
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+  }
+
   html,
   body {
     font-family: var(--font-sans);
-    background-color: transparent !important;
     color: var(--text-primary);
-    overflow-x: hidden;
-    transition: color 0.95s cubic-bezier(0.16, 1, 0.3, 1);
+    overflow-x: clip; /* Preserva position: sticky sem criar scroll horizontal */
+    -webkit-font-smoothing: antialiased;
+    transition: color 0.65s var(--ease-out-expo), background-color 0.65s var(--ease-out-expo);
+  }
+
+  body {
+    background-color: transparent !important;
+    min-height: 100svh;
+    width: 100%;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 }
 
+/* ==========================================================================
+   ARQUITETURA FULL-WIDTH (CSS Grid Full-Bleed Breakout)
+   ========================================================================== */
+.app-full-width {
+  display: grid;
+  width: 100%;
+  grid-template-columns:
+    [full-start] var(--gutter-inline)
+    [content-start] minmax(0, 1fr)
+    [content-end] var(--gutter-inline)
+    [full-end];
+}
+
+.app-full-width > * {
+  grid-column: content;
+  min-width: 0;
+}
+
+.app-full-width > .full-bleed {
+  grid-column: full;
+  width: 100%;
+}
+
+.tabular-nums-strict {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ==========================================================================
+   CLASSES ORIGINAIS PRESERVADAS E ENDURECIDAS
+   ========================================================================== */
 .font-brand {
-  font-family: "Orbitron", "Exo 2", sans-serif;
+  font-family: var(--font-display);
   letter-spacing: 0.14em;
 }
 
 .squircle-card {
-  border-radius: 22px;
+  border-radius: var(--card-radius);
   background: var(--bg-surface);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
   box-shadow: 0 18px 45px -15px rgba(0, 0, 0, 0.32), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  transition: background-color 0.95s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.45s cubic-bezier(0.16, 1, 0.3, 1),
-    color 0.45s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  transition: background-color 0.65s var(--ease-out-expo),
+    border-color 0.35s var(--ease-out-expo),
+    color 0.35s var(--ease-out-expo),
+    box-shadow 0.35s var(--ease-out-expo);
 }
 
-.theme-input {
+/* ==========================================================================
+   PADRONIZAÇÃO GLOBAL DE CONTROLES (Inputs, Selects, Calendário, Botões)
+   ========================================================================== */
+.theme-input,
+.ui-control {
+  height: var(--control-height);
+  padding-inline: var(--control-padding-x);
+  border-radius: var(--control-radius);
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.25s var(--ease-out-expo),
+    background-color 0.25s var(--ease-out-expo),
+    box-shadow 0.25s var(--ease-out-expo);
 }
 
-.theme-input:focus {
+.theme-input:hover:not(:disabled),
+.ui-control:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.theme-input:focus,
+.theme-input:focus-visible,
+.ui-control:focus,
+.ui-control:focus-visible {
   border-color: var(--accent);
   outline: none;
   box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--control-height);
+  padding-inline: 1.125rem;
+  border-radius: var(--control-radius);
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-out-expo),
+    background-color 0.25s var(--ease-out-expo),
+    border-color 0.25s var(--ease-out-expo),
+    box-shadow 0.25s var(--ease-out-expo);
+}
+
+.ui-btn-sm {
+  min-height: var(--control-height-sm);
+  padding-inline: 0.875rem;
+  font-size: 0.8125rem;
+}
+
+.ui-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.ui-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.ui-btn-secondary {
+  background: var(--bg-pill);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.ui-btn-secondary:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
 
 .theme-accent-bg {
   background-color: var(--accent);
   color: var(--accent-contrast);
   box-shadow: 0 0 28px -4px var(--accent-glow);
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s var(--ease-out-expo),
+    background-color 0.25s var(--ease-out-expo),
+    box-shadow 0.25s var(--ease-out-expo);
 }
 
 .theme-accent-bg:hover:not(:disabled) {
@@ -173,7 +308,7 @@
 
 .theme-accent-text {
   color: var(--accent);
-  transition: color 0.4s ease;
+  transition: color 0.3s ease;
 }
 
 .theme-text-primary {
@@ -182,7 +317,7 @@
 
 .theme-text-muted {
   color: var(--text-secondary);
-  transition: color 0.4s ease;
+  transition: color 0.3s ease;
 }
 
 .theme-nav-inactive {
@@ -199,6 +334,109 @@
   background-color: var(--bg-pill);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
+  border-radius: var(--control-radius);
+}
+
+/* ==========================================================================
+   ANIMAÇÕES DE SCROLL (GPU-ONLY) & LOADINGS DE TRANSIÇÃO
+   ========================================================================== */
+@keyframes revealUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .scroll-reveal {
+    animation: revealUp linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 22%;
+  }
+}
+
+.ui-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg-pill);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--control-radius);
+}
+
+.ui-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.1),
+    transparent
+  );
+  animation: skeletonShimmer 1.35s infinite;
+}
+
+@keyframes skeletonShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.route-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 9999;
+  overflow: hidden;
+  background: transparent;
+  pointer-events: none;
+}
+
+.route-progress-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  box-shadow: 0 0 12px var(--accent-glow);
+  animation: routeSweep 1.1s var(--ease-out-expo) infinite;
+}
+
+@keyframes routeSweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+/* Fallbacks de Acessibilidade (WCAG 2.2 / Transparência / Movimento) */
+@media (prefers-reduced-transparency: reduce) {
+  .squircle-card {
+    background: var(--bg-surface-strong);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal,
+  .ui-skeleton::after,
+  .route-progress-bar::before,
+  .ui-btn,
+  .theme-accent-bg {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
 }
 
 ::-webkit-scrollbar {

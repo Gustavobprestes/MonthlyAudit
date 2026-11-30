@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, Search, Check } from "lucide-react";
 
+const DROPDOWN_EASE = [0.16, 1, 0.3, 1] as const;
+
 export interface SelectOption {
   value: string;
   label: string;
@@ -40,27 +42,39 @@ export function AnimatedSelect({
     : options;
 
   useEffect(() => {
+    if (!open) return;
+
     const handleClickOutside = (e: MouseEvent) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
 
   return (
     <div ref={wrapperRef} className="relative w-full">
       <button
         type="button"
         disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         onClick={() => {
-          if (!disabled) {
-            setOpen((prev) => !prev);
-            setQuery("");
-          }
+          if (disabled) return;
+          setOpen((prev) => !prev);
+          setQuery("");
         }}
-        className="w-full flex items-center justify-between gap-3 theme-input rounded-xl px-4 py-2.5 text-left text-sm transition-all cursor-pointer disabled:opacity-50"
+        className="w-full ui-control flex items-center justify-between gap-3 text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <span className="truncate">
           {selected ? (
@@ -71,7 +85,7 @@ export function AnimatedSelect({
         </span>
         <motion.span
           animate={{ rotate: open ? 180 : 0 }}
-          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.22, ease: DROPDOWN_EASE }}
           className="theme-text-muted shrink-0"
         >
           <ChevronDown className="w-4 h-4" />
@@ -81,15 +95,22 @@ export function AnimatedSelect({
       <AnimatePresence>
         {open && (
           <motion.div
+            role="listbox"
             initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 4, scale: 1 }}
+            animate={{ opacity: 1, y: 6, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            style={{ backgroundColor: "var(--bg-surface-strong)" }}
-            className="absolute left-0 right-0 z-50 mt-1 rounded-2xl border border-current/15 shadow-2xl overflow-hidden"
+            transition={{ duration: 0.2, ease: DROPDOWN_EASE }}
+            style={{
+              backgroundColor: "var(--bg-surface-strong)",
+              borderColor: "var(--border-subtle)",
+            }}
+            className="absolute left-0 right-0 z-50 mt-1 rounded-2xl border shadow-2xl overflow-hidden"
           >
             {searchable && (
-              <div className="p-2.5 border-b border-current/10 flex items-center gap-2">
+              <div
+                className="p-2.5 border-b flex items-center gap-2"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
                 <Search className="w-4 h-4 theme-accent-text shrink-0 ml-1" />
                 <input
                   type="text"
@@ -97,14 +118,15 @@ export function AnimatedSelect({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filtrar por nome..."
-                  className="w-full bg-transparent text-xs focus:outline-none py-1"
+                  aria-label="Filtrar opções"
+                  className="w-full bg-transparent text-xs focus:outline-none py-1 text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
                 />
               </div>
             )}
 
             <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
               {filtered.length === 0 ? (
-                <div className="px-3 py-4 text-center text-xs theme-text-muted">
+                <div className="px-3 py-5 text-center text-xs theme-text-muted">
                   Nenhum registro encontrado.
                 </div>
               ) : (
@@ -114,25 +136,29 @@ export function AnimatedSelect({
                     <button
                       key={opt.value}
                       type="button"
+                      role="option"
+                      aria-selected={isSelected}
                       onClick={() => {
                         onChange(opt.value);
                         setOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left text-xs transition cursor-pointer ${
+                      className={`w-full min-h-10 flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-xs transition-colors cursor-pointer ${
                         isSelected
-                          ? "bg-current/10 font-bold"
-                          : "hover:bg-current/[0.06]"
+                          ? "bg-[var(--bg-hover)] font-bold"
+                          : "hover:bg-[var(--bg-hover)]"
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="font-semibold truncate">{opt.label}</div>
                         {opt.sublabel && (
-                          <div className="text-[10px] font-mono theme-text-muted truncate mt-0.5">
+                          <div className="text-[10px] font-mono theme-text-muted truncate mt-0.5 tabular-nums-strict">
                             {opt.sublabel}
                           </div>
                         )}
                       </div>
-                      {isSelected && <Check className="w-4 h-4 theme-accent-text shrink-0" />}
+                      {isSelected && (
+                        <Check className="w-4 h-4 theme-accent-text shrink-0" />
+                      )}
                     </button>
                   );
                 })
