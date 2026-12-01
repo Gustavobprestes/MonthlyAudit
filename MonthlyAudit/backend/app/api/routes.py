@@ -432,6 +432,51 @@ async def create_template(
     return tpl
 
 
+@router.put("/templates/{template_id}")
+async def update_template(
+    template_id: int,
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    res = await db.execute(select(ReportTemplate).where(ReportTemplate.id == template_id))
+    tpl = res.scalar_one_or_none()
+    if not tpl:
+        raise HTTPException(status_code=404, detail="Modelo não encontrado.")
+
+    for field in (
+        "name",
+        "show_glpi_tickets",
+        "show_glpi_inventory",
+        "show_provimento_cnj",
+        "show_bitdefender",
+        "show_backups",
+        "default_executive_summary",
+    ):
+        if field in payload:
+            setattr(tpl, field, payload[field])
+
+    await db.commit()
+    await db.refresh(tpl)
+    return tpl
+
+
+@router.delete("/templates/{template_id}")
+async def delete_template(
+    template_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    res = await db.execute(select(ReportTemplate).where(ReportTemplate.id == template_id))
+    tpl = res.scalar_one_or_none()
+    if not tpl:
+        raise HTTPException(status_code=404, detail="Modelo não encontrado.")
+
+    await db.delete(tpl)
+    await db.commit()
+    return {"deleted": True, "id": template_id}
+
+
 @router.get("/audit/collect/{client_id}")
 async def collect_audit_preview(
     client_id: int,
@@ -486,6 +531,7 @@ async def collect_audit_preview(
             "expiration_date": bd_data.get("expiration_date", "Não informada"),
             "product_name": bd_data.get("product_name", "GravityZone"),
             "endpoints": bd_data.get("endpoints") or [],
+            "threat_events": bd_data.get("threat_events") or [],
             "error": bd_data.get("error"),
         }
 

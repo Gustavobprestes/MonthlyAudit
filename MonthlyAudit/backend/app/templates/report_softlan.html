@@ -600,6 +600,11 @@
         <div class="kpi-value emerald">{{ data.glpi_summary.total_resolved or 0 }}</div>
         <div class="kpi-sub">Encerradas pela engenharia</div>
       </div>
+      <div class="kpi-card sky-top">
+        <div class="kpi-label">SLA de Atendimento</div>
+        <div class="kpi-value emerald">{{ data.glpi_summary.sla_percent if data.glpi_summary.sla_percent is defined else 100 }}%</div>
+        <div class="kpi-sub">Cumprimento de prazos</div>
+      </div>
       <div class="kpi-card">
         <div class="kpi-label">Parque Monitorado</div>
         <div class="kpi-value">{{ (data.unified_assets or []) | length or (data.glpi_summary.inventory or {}).total_machines or 0 }}</div>
@@ -612,11 +617,12 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th style="width: 52px;">Ref.</th>
+          <th style="width: 50px;">Ref.</th>
           <th>Assunto / Solicitação</th>
-          <th style="width: 135px;">Categoria</th>
-          <th style="width: 72px;">Data</th>
-          <th style="width: 96px;">Situação</th>
+          <th style="width: 120px;">Categoria</th>
+          <th style="width: 68px;">Data</th>
+          <th style="width: 72px; text-align: center;">SLA</th>
+          <th style="width: 90px;">Situação</th>
         </tr>
       </thead>
       <tbody>
@@ -626,6 +632,15 @@
           <td>{{ t.title }}</td>
           <td>{{ t.category }}</td>
           <td style="font-family: monospace;">{{ t.date }}</td>
+          <td style="text-align: center;">
+            {% if t.sla_status == 'Excedido' %}
+            <span class="badge-err">{{ t.sla_status }}</span>
+            {% elif t.sla_status == 'Em Curso' %}
+            <span class="badge-warn">{{ t.sla_status }}</span>
+            {% else %}
+            <span class="badge-ok">{{ t.sla_status or 'No Prazo' }}</span>
+            {% endif %}
+          </td>
           <td><span class="badge-ok">{{ t.status }}</span></td>
         </tr>
         {% endfor %}

@@ -326,6 +326,33 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     }
   };
 
+  const handleUpdateTemplate = async (
+    tpl: ReportTemplate,
+    updates: { name: string; default_executive_summary: string }
+  ) => {
+    try {
+      const updated = await apiFetch<ReportTemplate>(`/api/v1/templates/${tpl.id}`, {
+        method: "PUT",
+        body: JSON.stringify(updates),
+      });
+      setTemplates((prev) => prev.map((t) => (t.id === tpl.id ? updated : t)));
+      notify(`Modelo "${updated.name}" atualizado!`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Erro ao atualizar modelo.");
+    }
+  };
+
+  const handleDeleteTemplate = async (tpl: ReportTemplate) => {
+    if (!window.confirm(`Excluir o modelo "${tpl.name}"?`)) return;
+    try {
+      await apiFetch(`/api/v1/templates/${tpl.id}`, { method: "DELETE" });
+      setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
+      notify("Modelo excluído com sucesso.");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Erro ao excluir modelo.");
+    }
+  };
+
   const handleExportPdf = async () => {
     if (!auditData) return;
     setExporting(true);
@@ -600,8 +627,30 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   <SoftlanBrand subtitle="Audit" compact />
                 </div>
 
+                <nav
+                  aria-label="Navegação rápida"
+                  className="hidden md:flex items-center gap-1 p-1 rounded-xl theme-pill"
+                >
+                  {[
+                    { id: "audit" as const, label: "Estúdio" },
+                    { id: "history" as const, label: `Histórico (${history.length})` },
+                    ...(isAdmin ? [{ id: "admin" as const, label: "Admin" }] : []),
+                  ].map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setTab(item.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        tab === item.id ? "theme-accent-bg" : "theme-nav-inactive"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </nav>
+
                 <div
-                  className="hidden xl:flex items-center gap-2 text-xs font-mono theme-text-muted pl-3 border-l"
+                  className="hidden 2xl:flex items-center gap-2 text-xs font-mono theme-text-muted pl-3 border-l"
                   style={{ borderColor: "var(--border-subtle)" }}
                 >
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -1018,9 +1067,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
 
                       {/* Bento Row 2: Parecer Executivo + Provimento CNJ / Plantão Óbito */}
                       {(auditSubView === "all" || auditSubView === "executive") && (
-                        <div className="grid xl:grid-cols-12 gap-5 items-start">
+                        <div className="grid xl:grid-cols-12 gap-5 items-stretch">
                           <div
-                            className={`squircle-card scroll-card p-6 space-y-3 ${
+                            className={`squircle-card scroll-card p-6 flex flex-col h-full gap-3 ${
                               (auditData.show_provimento_cnj &&
                                 auditData.provimento_cnj?.has_project) ||
                               (auditData.show_plantao_obito && plantaoObitoList.length > 0)
@@ -1037,7 +1086,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               onChange={(e) =>
                                 setAuditData({ ...auditData, executive_summary: e.target.value })
                               }
-                              className="w-full theme-input !h-auto rounded-xl p-4 text-sm leading-relaxed"
+                              className="w-full flex-1 min-h-[180px] theme-input !h-auto rounded-xl p-4 text-sm leading-relaxed resize-y"
                             />
                           </div>
 
@@ -1463,6 +1512,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               {tab === "admin" && isAdmin && (
                 <AdminTab
                   clients={clients}
+                  templates={templates}
                   managedUsers={managedUsers}
                   onOpenAudit={(clientId) => {
                     setSelectedClientId(clientId);
@@ -1477,6 +1527,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                     setModalOpen(true);
                   }}
                   onDeleteClient={handleDeleteEcosystem}
+                  onUpdateTemplate={handleUpdateTemplate}
+                  onDeleteTemplate={handleDeleteTemplate}
                   onRoleToggle={handleRoleToggle}
                 />
               )}

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
+  BookmarkCheck,
+  Check,
   Filter,
   HardDrive,
   Pencil,
@@ -10,32 +12,47 @@ import {
   Ticket,
   Trash2,
   UserCog,
+  X,
 } from "lucide-react";
 import { EmptyAuditStudioIllustration } from "../../../components/SoftlanSystemIcons";
 import { normalizeSearch } from "../constants";
-import type { ClientMapping, ManagedUser } from "../../../types/audit";
+import type { ClientMapping, ManagedUser, ReportTemplate } from "../../../types/audit";
 
 interface AdminTabProps {
   clients: ClientMapping[];
+  templates: ReportTemplate[];
   managedUsers: ManagedUser[];
   onOpenAudit: (clientId: string) => void;
   onCreateClient: () => void;
   onEditClient: (client: ClientMapping) => void;
   onDeleteClient: (client: ClientMapping) => void;
+  onUpdateTemplate: (
+    tpl: ReportTemplate,
+    updates: { name: string; default_executive_summary: string }
+  ) => Promise<void>;
+  onDeleteTemplate: (tpl: ReportTemplate) => Promise<void>;
   onRoleToggle: (targetUser: ManagedUser, newRole: "admin" | "user") => void;
 }
 
 export function AdminTab({
   clients,
+  templates,
   managedUsers,
   onOpenAudit,
   onCreateClient,
   onEditClient,
   onDeleteClient,
+  onUpdateTemplate,
+  onDeleteTemplate,
   onRoleToggle,
 }: AdminTabProps) {
   const [adminEcoSearch, setAdminEcoSearch] = useState("");
   const [adminCnjOnly, setAdminCnjOnly] = useState(false);
+
+  const [editingTplId, setEditingTplId] = useState<number | null>(null);
+  const [tplNameDraft, setTplNameDraft] = useState("");
+  const [tplSummaryDraft, setTplSummaryDraft] = useState("");
+  const [savingTpl, setSavingTpl] = useState(false);
 
   const filteredAdminClients = useMemo(() => {
     const term = normalizeSearch(adminEcoSearch);
@@ -49,6 +66,26 @@ export function AdminTab({
     });
   }, [clients, adminEcoSearch, adminCnjOnly]);
 
+  const startEditTemplate = (tpl: ReportTemplate) => {
+    setEditingTplId(tpl.id);
+    setTplNameDraft(tpl.name);
+    setTplSummaryDraft(tpl.default_executive_summary || "");
+  };
+
+  const confirmEditTemplate = async (tpl: ReportTemplate) => {
+    if (!tplNameDraft.trim()) return;
+    setSavingTpl(true);
+    try {
+      await onUpdateTemplate(tpl, {
+        name: tplNameDraft.trim(),
+        default_executive_summary: tplSummaryDraft.trim(),
+      });
+      setEditingTplId(null);
+    } finally {
+      setSavingTpl(false);
+    }
+  };
+
   return (
     <motion.div
       key="tab-admin"
@@ -57,6 +94,7 @@ export function AdminTab({
       exit={{ opacity: 0, y: -12 }}
       className="space-y-8 w-full"
     >
+      {/* 1. Ecossistemas */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -175,6 +213,107 @@ export function AdminTab({
         )}
       </section>
 
+      {/* 2. Modelos de Relatório & Parecer Executivo Salvos */}
+      <section className="squircle-card scroll-card p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-bold flex items-center gap-2">
+            <BookmarkCheck className="w-5 h-5 theme-accent-text" />
+            Modelos de Relatório &amp; Parecer Executivo ({templates.length})
+          </h2>
+          <p className="text-xs theme-text-muted">
+            Edite o nome, o parecer executivo padrão ou exclua modelos salvos no estúdio.
+          </p>
+        </div>
+
+        {templates.length === 0 ? (
+          <p className="text-xs theme-text-muted py-4">
+            Nenhum modelo salvo ainda. Crie um no Estúdio de Auditoria para reutilizar pareceres e
+            filtros.
+          </p>
+        ) : (
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {templates.map((tpl) => {
+              const isEditing = editingTplId === tpl.id;
+              return (
+                <div
+                  key={tpl.id}
+                  className="p-4 rounded-2xl theme-pill flex flex-col justify-between gap-3"
+                >
+                  {isEditing ? (
+                    <div className="space-y-3">
+                      <input
+                        type="text"
+                        value={tplNameDraft}
+                        onChange={(e) => setTplNameDraft(e.target.value)}
+                        placeholder="Nome do modelo"
+                        className="w-full ui-control"
+                      />
+                      <textarea
+                        rows={4}
+                        value={tplSummaryDraft}
+                        onChange={(e) => setTplSummaryDraft(e.target.value)}
+                        placeholder="Parecer executivo padrão deste modelo..."
+                        className="w-full theme-input !h-auto p-3 text-xs leading-relaxed"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTplId(null)}
+                          className="ui-btn ui-btn-sm ui-btn-secondary"
+                        >
+                          <X className="w-3.5 h-3.5" /> Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingTpl}
+                          onClick={() => confirmEditTemplate(tpl)}
+                          className="ui-btn ui-btn-sm theme-accent-bg"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          {savingTpl ? "Salvando..." : "Salvar"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm font-bold">{tpl.name}</h3>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => startEditTemplate(tpl)}
+                              className="ui-btn ui-btn-sm ui-btn-secondary px-2"
+                              title="Editar modelo"
+                              aria-label="Editar modelo"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteTemplate(tpl)}
+                              className="ui-btn ui-btn-sm ui-btn-secondary px-2 hover:bg-red-500/20 text-red-500"
+                              title="Excluir modelo"
+                              aria-label="Excluir modelo"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-xs theme-text-muted line-clamp-3 leading-relaxed">
+                          {tpl.default_executive_summary || "Sem parecer executivo padrão definido."}
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 3. Permissões de Usuários */}
       <section className="squircle-card scroll-card p-6 space-y-4">
         <div>
           <h2 className="text-lg font-bold flex items-center gap-2">

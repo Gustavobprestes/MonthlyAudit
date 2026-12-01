@@ -550,20 +550,55 @@ class GLPIService:
 
                 machine_details.sort(key=lambda m: m["name"].lower())
 
-                recent_tickets = [
-                    {
-                        "id": t.get("id"),
-                        "title": t.get("name") or "",
-                        "status": STATUS_MAP.get(_safe_int(t.get("status"), 1), "Em andamento"),
-                        "category": categories_map.get(_safe_int(t.get("itilcategories_id"), 0), "Geral"),
-                        "date": str(t.get("date") or "")[:10],
-                    }
-                    for t in sorted(opened_in_month, key=lambda x: str(x.get("date") or ""), reverse=True)[:15]
-                ]
+                sla_met_count = 0
+                sla_evaluated_count = 0
+                recent_tickets = []
+
+                for t in sorted(opened_in_month, key=lambda x: str(x.get("date") or ""), reverse=True)[:15]:
+                    ttr = str(t.get("time_to_resolve") or "").strip()
+                    solve_dt = str(t.get("solvedate") or t.get("closedate") or "").strip()
+                    status_code = _safe_int(t.get("status"), 1)
+
+                    if ttr and solve_dt:
+                        sla_evaluated_count += 1
+                        if solve_dt <= ttr:
+                            sla_met_count += 1
+                            sla_label = "No Prazo"
+                            sla_ok = True
+                        else:
+                            sla_label = "Excedido"
+                            sla_ok = False
+                    elif status_code in (5, 6):
+                        sla_evaluated_count += 1
+                        sla_met_count += 1
+                        sla_label = "No Prazo"
+                        sla_ok = True
+                    else:
+                        sla_label = "Em Curso"
+                        sla_ok = True
+
+                    recent_tickets.append(
+                        {
+                            "id": t.get("id"),
+                            "title": t.get("name") or "",
+                            "status": STATUS_MAP.get(status_code, "Em andamento"),
+                            "category": categories_map.get(_safe_int(t.get("itilcategories_id"), 0), "Geral"),
+                            "date": str(t.get("date") or "")[:10],
+                            "sla_status": sla_label,
+                            "sla_ok": sla_ok,
+                        }
+                    )
+
+                sla_percent = (
+                    round((sla_met_count / sla_evaluated_count) * 100, 1)
+                    if sla_evaluated_count > 0
+                    else 100.0
+                )
 
                 return {
                     "total_opened": len(opened_in_month),
                     "total_resolved": len(resolved_in_month),
+                    "sla_percent": sla_percent,
                     "by_category": [
                         {"category": k, "count": v}
                         for k, v in sorted(category_counts.items(), key=lambda x: x[1], reverse=True)
