@@ -5,7 +5,7 @@
   <style>
     @page {
       size: A4;
-      margin: 15mm 13mm 17mm 13mm;
+      margin: 16mm 14mm 18mm 14mm;
       @bottom-left {
         content: "Softlan TI • Rua João Negrão, 731 • Curitiba - PR | Relatório Confidencial de Auditoria";
         font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
@@ -30,17 +30,19 @@
     body {
       font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
       color: #0f172a;
-      font-size: 8.5pt;
-      line-height: 1.42;
+      font-size: 8.6pt;
+      line-height: 1.45;
+      background: #ffffff;
     }
 
+    /* Cabeçalho Executivo */
     .header-banner {
       background: linear-gradient(135deg, #0b1120 0%, #1e293b 100%);
       color: #ffffff;
-      padding: 16px 20px;
+      padding: 18px 22px;
       border-radius: 10px;
       border-bottom: 4px solid #ff5a1f;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -48,8 +50,8 @@
     }
 
     .brand-title {
-      font-size: 15.5pt;
-      font-weight: 800;
+      font-size: 16pt;
+      font-weight: 900;
       letter-spacing: -0.02em;
     }
 
@@ -60,75 +62,107 @@
     .brand-sub {
       font-size: 7.8pt;
       color: #cbd5e1;
-      margin-top: 2px;
+      margin-top: 3px;
+      letter-spacing: 0.02em;
     }
 
     .meta-box {
       text-align: right;
       font-size: 7.8pt;
       color: #e2e8f0;
-      line-height: 1.45;
+      line-height: 1.5;
     }
 
     .meta-box strong {
       color: #ff5a1f;
-      font-size: 9.5pt;
+      font-size: 10pt;
       display: block;
+      margin-bottom: 1px;
     }
 
+    /* Estrutura de Seções */
     .section-compact {
-      margin-bottom: 14px;
+      margin-bottom: 16px;
       break-inside: avoid;
       page-break-inside: avoid;
     }
 
     .section-flow {
-      margin-bottom: 15px;
+      margin-bottom: 18px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1.5px solid #e2e8f0;
+      padding-bottom: 5px;
+      margin-bottom: 10px;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     .section-title {
-      font-size: 9.2pt;
+      font-size: 9.6pt;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.05em;
       color: #0f172a;
-      border-bottom: 1.5px solid #e2e8f0;
-      padding-bottom: 5px;
-      margin-bottom: 9px;
       display: flex;
       align-items: center;
-      break-after: avoid;
-      page-break-after: avoid;
     }
 
     .section-title::before {
       content: "";
       display: inline-block;
       width: 6px;
-      height: 6px;
+      height: 14px;
       background-color: #ff5a1f;
-      border-radius: 1.5px;
+      border-radius: 2px;
       margin-right: 8px;
       flex-shrink: 0;
     }
 
+    .section-tag {
+      font-size: 7pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #64748b;
+      letter-spacing: 0.04em;
+    }
+
+    /* Cartão de Resumo */
     .summary-card {
       background-color: #f8fafc;
       border: 1px solid #e2e8f0;
-      border-left: 3.5px solid #ff5a1f;
-      padding: 10px 14px;
+      border-left: 4px solid #ff5a1f;
+      padding: 11px 15px;
       border-radius: 6px;
       color: #334155;
-      font-size: 8.5pt;
+      font-size: 8.6pt;
+      line-height: 1.5;
       break-inside: avoid;
     }
 
+    .summary-card.ok {
+      border-left-color: #059669;
+      background-color: #f0fdf4;
+      color: #14532d;
+    }
+
+    .summary-card.warn {
+      border-left-color: #d97706;
+      background-color: #fffbeb;
+      color: #78350f;
+    }
+
+    /* Grade de KPIs */
     .kpi-grid {
       display: table;
       width: 100%;
       table-layout: fixed;
       border-spacing: 8px 0;
-      margin: 0 -8px 10px -8px;
+      margin: 0 -8px 12px -8px;
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -137,38 +171,49 @@
       display: table-cell;
       background: #f8fafc;
       border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 9px 11px;
+      border-top: 3px solid #0f172a;
+      border-radius: 7px;
+      padding: 10px 12px;
       vertical-align: top;
     }
+
+    .kpi-card.accent-top { border-top-color: #ff5a1f; }
+    .kpi-card.emerald-top { border-top-color: #059669; }
+    .kpi-card.sky-top { border-top-color: #0284c7; }
 
     .kpi-label {
       font-size: 6.6pt;
       font-weight: 700;
       text-transform: uppercase;
       color: #64748b;
-      margin-bottom: 3px;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
     }
 
     .kpi-value {
-      font-size: 13pt;
+      font-size: 13.5pt;
       font-weight: 800;
       color: #0f172a;
+      font-variant-numeric: tabular-nums;
     }
 
-    .kpi-value.accent {
-      color: #ff5a1f;
+    .kpi-value.accent { color: #ff5a1f; }
+    .kpi-value.emerald { color: #059669; }
+    .kpi-value.err { color: #dc2626; }
+
+    .kpi-sub {
+      font-size: 6.8pt;
+      color: #64748b;
+      margin-top: 2px;
     }
 
-    .kpi-value.emerald {
-      color: #059669;
-    }
-
+    /* Tabelas Executivas */
     table.data-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 7.5pt;
+      font-size: 7.6pt;
       border: 1px solid #e2e8f0;
+      margin-bottom: 10px;
     }
 
     table.data-table thead {
@@ -184,15 +229,15 @@
       background-color: #0f172a;
       color: #ffffff;
       text-align: left;
-      padding: 6px 8px;
+      padding: 6.5px 9px;
       font-weight: 700;
       text-transform: uppercase;
       font-size: 6.7pt;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
     }
 
     table.data-table td {
-      padding: 6px 8px;
+      padding: 6.5px 9px;
       border-bottom: 1px solid #e2e8f0;
       vertical-align: middle;
     }
@@ -201,10 +246,11 @@
       background-color: #f8fafc;
     }
 
+    /* Badges */
     .badge-ok {
       background-color: #dcfce7;
       color: #166534;
-      padding: 2px 7px;
+      padding: 2.5px 8px;
       border-radius: 4px;
       font-weight: 700;
       font-size: 6.7pt;
@@ -215,7 +261,7 @@
     .badge-warn {
       background-color: #fef3c7;
       color: #92400e;
-      padding: 2px 7px;
+      padding: 2.5px 8px;
       border-radius: 4px;
       font-weight: 700;
       font-size: 6.7pt;
@@ -226,7 +272,7 @@
     .badge-err {
       background-color: #fee2e2;
       color: #991b1b;
-      padding: 2px 7px;
+      padding: 2.5px 8px;
       border-radius: 4px;
       font-weight: 700;
       font-size: 6.7pt;
@@ -243,60 +289,71 @@
       display: inline-block;
     }
 
-    .hw-line {
-      font-size: 7.3pt;
-      color: #1e293b;
-      line-height: 1.35;
-    }
-
-    .hw-sub {
-      font-size: 6.8pt;
-      color: #64748b;
-      margin-top: 2px;
-    }
-
-    .ram-pill {
-      background-color: #fff7ed;
-      color: #c2410c;
-      border: 1px solid #fed7aa;
-      padding: 1px 5px;
-      border-radius: 3px;
-      font-weight: 700;
-      font-size: 6.6pt;
-    }
-
+    /* Barra de Progresso Provimento */
     .cnj-hero-box {
-      background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
-      border: 1.5px solid #fdba74;
-      border-radius: 9px;
-      padding: 11px 15px;
-      margin-bottom: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #ff5a1f;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+      break-inside: avoid;
+    }
+
+    .cnj-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      break-inside: avoid;
-      page-break-inside: avoid;
+      margin-bottom: 8px;
     }
 
     .cnj-percent-badge {
       background-color: #ff5a1f;
       color: #ffffff;
-      font-size: 17pt;
+      font-size: 14pt;
       font-weight: 900;
-      padding: 5px 13px;
-      border-radius: 7px;
-      letter-spacing: -0.02em;
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
     }
 
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background-color: #e2e8f0;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #ff5a1f, #f97316);
+      border-radius: 99px;
+    }
+
+    /* Barras de Disco */
+    .disk-bar-track {
+      width: 100%;
+      height: 6px;
+      background: #e2e8f0;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .disk-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+    }
+
+    /* Plantão do Óbito */
     .obito-card {
       background-color: #f8fafc;
       border: 1px solid #cbd5e1;
       border-left: 4px solid #0f172a;
-      border-radius: 8px;
+      border-radius: 7px;
       padding: 9px 12px;
       margin-bottom: 8px;
       break-inside: avoid;
-      page-break-inside: avoid;
     }
 
     .obito-header {
@@ -317,242 +374,155 @@
     .obito-validation {
       background-color: #ffffff;
       border: 1px solid #e2e8f0;
-      border-radius: 6px;
+      border-radius: 5px;
       padding: 6px 9px;
       font-size: 7.7pt;
       color: #1e293b;
     }
+
+    .sub-heading {
+      font-size: 8pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #334155;
+      letter-spacing: 0.03em;
+      margin: 10px 0 6px 0;
+      break-after: avoid;
+    }
   </style>
 </head>
 <body>
+  <!-- CABEÇALHO -->
   <div class="header-banner">
     <div>
       <div class="brand-title">SOFTLAN <span>TI</span></div>
-      <div class="brand-sub">Relatório Executivo de Auditoria, Governança &amp; Telemetria</div>
+      <div class="brand-sub">Relatório Executivo de Auditoria, Segurança &amp; Continuidade</div>
     </div>
     <div class="meta-box">
       <strong>{{ data.client_name }}</strong>
       <div>Competência: <b>{{ data.reference_month }}</b></div>
-      <div>Emitido em {{ generated_at }} por {{ generated_by }}</div>
+      <div>Emitido em {{ generated_at }} • {{ generated_by }}</div>
     </div>
   </div>
 
+  <!-- PARECER EXECUTIVO -->
   {% if data.executive_summary %}
   <div class="section-compact">
-    <div class="section-title">Parecer Executivo da Engenharia</div>
+    <div class="section-header">
+      <div class="section-title">Parecer Executivo da Engenharia</div>
+      <div class="section-tag">Síntese Gerencial</div>
+    </div>
     <div class="summary-card">{{ data.executive_summary }}</div>
   </div>
   {% endif %}
 
-  {% if data.show_glpi_tickets and data.glpi_summary %}
-  <div class="section-flow">
-    <div class="section-title">Atendimentos &amp; Suporte Técnico (GLPI Service Desk)</div>
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Chamados Abertos no Mês</div>
-        <div class="kpi-value">{{ data.glpi_summary.total_opened or 0 }}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Chamados Concluídos</div>
-        <div class="kpi-value emerald">{{ data.glpi_summary.total_resolved or 0 }}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Ativos Inventariados</div>
-        <div class="kpi-value">{{ (data.glpi_summary.inventory or {}).total_machines or 0 }}</div>
-      </div>
-    </div>
-
-    {% if data.glpi_summary.recent_tickets %}
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th style="width: 50px;">ID</th>
-          <th>Assunto / Solicitação</th>
-          <th style="width: 135px;">Categoria</th>
-          <th style="width: 70px;">Abertura</th>
-          <th style="width: 98px;">Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for t in data.glpi_summary.recent_tickets %}
-        <tr>
-          <td><strong>#{{ t.id }}</strong></td>
-          <td>{{ t.title }}</td>
-          <td>{{ t.category }}</td>
-          <td>{{ t.date }}</td>
-          <td><span class="badge-ok">{{ t.status }}</span></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% endif %}
-  </div>
-  {% endif %}
-
-  {% if data.show_plantao_obito %}
-  <div class="section-flow">
-    <div class="section-title">Relatório de Plantão do Óbito (Atendimentos Críticos)</div>
-    {% if data.plantao_obito %}
-      {% for item in data.plantao_obito %}
-      <div class="obito-card">
-        <div class="obito-header">
-          <span>#{{ item.ticket_id }} — {{ item.title }}</span>
-          <span class="badge-ok">{{ item.status }}</span>
-        </div>
-        <div class="obito-meta">
-          <strong>Abertura:</strong> {{ item.opened_at }} &nbsp;|&nbsp;
-          <strong>Encerramento:</strong> {{ item.closed_at }} &nbsp;|&nbsp;
-          <strong>Técnico Responsável:</strong> {{ item.technician }}
-        </div>
-        <div class="obito-validation">
-          <strong>Validação de Encerramento:</strong> {{ item.validation_text }}
-        </div>
-      </div>
-      {% endfor %}
-    {% else %}
-      <div class="summary-card">
-        Nenhum chamado na categoria <strong>Plantão do Óbito</strong> foi registrado ou encerrado na competência {{ data.reference_month }}.
-      </div>
-    {% endif %}
-  </div>
-  {% endif %}
-
-  {% if data.show_provimento_cnj and data.provimento_cnj and data.provimento_cnj.has_project %}
-  <div class="section-flow">
-    <div class="section-title">Adequação Tecnológica — Provimento CNJ</div>
-    <div class="cnj-hero-box">
-      <div>
-        <div style="font-size: 7.2pt; font-weight: 700; color: #9a3412; text-transform: uppercase;">
-          Projeto de Conformidade Normativa • Ticket #{{ data.provimento_cnj.ticket_id }}
-        </div>
-        <div style="font-size: 10.2pt; font-weight: 800; color: #0f172a; margin-top: 2px;">
-          {{ data.provimento_cnj.project_title }}
-        </div>
-      </div>
-      <div style="text-align: right;">
-        <div style="font-size: 6.3pt; font-weight: 800; color: #9a3412; text-transform: uppercase; margin-bottom: 2px;">
-          Conclusão Global
-        </div>
-        <div class="cnj-percent-badge">{{ data.provimento_cnj.progress_percent }}%</div>
-      </div>
-    </div>
-
-    {% if data.provimento_cnj.tasks %}
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Etapa / Entregável Normativo</th>
-          <th style="width: 105px;">Situação</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for tk in data.provimento_cnj.tasks %}
-        <tr>
-          <td>{{ tk.title }}</td>
-          <td>
-            {% if tk.completed %}
-            <span class="badge-ok">Concluída</span>
-            {% else %}
-            <span class="badge-warn">Em Execução</span>
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% endif %}
-  </div>
-  {% endif %}
-
+  <!-- PILAR 1: AUDITORIA DE SEGURANÇA -->
   {% if data.show_bitdefender and data.bitdefender_summary %}
-  <div class="section-compact">
-    <div class="section-title">Segurança de Endpoints &amp; Licenciamento (Bitdefender GravityZone)</div>
+  <div class="section-flow">
+    <div class="section-header">
+      <div class="section-title">1. Auditoria de Segurança</div>
+      <div class="section-tag">Proteção de Estações &amp; Ameaças</div>
+    </div>
+
     <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Licenças (Em Uso / Total)</div>
-        <div class="kpi-value">
+      <div class="kpi-card emerald-top">
+        <div class="kpi-label">Estações Protegidas</div>
+        <div class="kpi-value emerald">
           {{ data.bitdefender_summary.used_seats or data.bitdefender_summary.managed_endpoints }} /
           {{ data.bitdefender_summary.total_seats or data.bitdefender_summary.total_endpoints }}
         </div>
+        <div class="kpi-sub">Licenças ativas em operação</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Validade da Licença</div>
-        <div class="kpi-value accent">{{ data.bitdefender_summary.expiration_date }}</div>
-      </div>
-      <div class="kpi-card">
+      <div class="kpi-card emerald-top">
         <div class="kpi-label">Índice de Integridade</div>
         <div class="kpi-value emerald">{{ data.bitdefender_summary.security_health_percent }}%</div>
+        <div class="kpi-sub">Ambiente monitorado em tempo real</div>
+      </div>
+      <div class="kpi-card accent-top">
+        <div class="kpi-label">Ameaças / Bloqueios</div>
+        <div class="kpi-value {{ 'accent' if (data.bitdefender_summary.total_blocked_events or 0) > 0 else '' }}">
+          {{ data.bitdefender_summary.total_blocked_events or data.bitdefender_summary.quarantine_items or 0 }}
+        </div>
+        <div class="kpi-sub">Eventos interceptados no período</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Tentativas / Bloqueios</div>
-        <div class="kpi-value">{{ data.bitdefender_summary.total_blocked_events or data.bitdefender_summary.quarantine_items or 0 }}</div>
+        <div class="kpi-label">Vigência do Licenciamento</div>
+        <div class="kpi-value">{{ data.bitdefender_summary.expiration_date }}</div>
+        <div class="kpi-sub">Cobertura corporativa ativa</div>
       </div>
     </div>
+
+    <div class="sub-heading">Detalhamento de Ameaças e Bloqueios</div>
+    {% if data.bitdefender_summary.threat_events %}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th style="width: 110px;">Estação / IP</th>
+            <th>Ameaça Identificada</th>
+            <th>Arquivo / Origem</th>
+            <th style="width: 105px;">Ação Executada</th>
+            <th style="width: 68px;">Data</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in data.bitdefender_summary.threat_events %}
+          <tr>
+            <td>
+              <strong>{{ ev.endpoint }}</strong>
+              {% if ev.ip and ev.ip != '-' %}<div style="font-size: 6.6pt; color: #64748b;">{{ ev.ip }}</div>{% endif %}
+            </td>
+            <td><strong>{{ ev.threat }}</strong></td>
+            <td style="font-family: monospace; font-size: 6.8pt; color: #475569;">{{ ev.target }}</td>
+            <td><span class="badge-ok">{{ ev.action }}</span></td>
+            <td style="font-family: monospace;">{{ ev.date }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="summary-card ok">
+        <strong>Ambiente Íntegro:</strong> Nenhuma ameaça ativa, execução maliciosa ou item em quarentena foi registrado nas estações monitoradas durante a competência {{ data.reference_month }}.
+      </div>
+    {% endif %}
   </div>
   {% endif %}
 
-  {% if (data.show_glpi_inventory or data.show_bitdefender) and data.unified_assets %}
-  <div class="section-flow">
-    <div class="section-title">Inventário Unificado de Ativos &amp; Telemetria de Proteção ({{ data.unified_assets | length }} Ativos)</div>
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th style="width: 115px;">Hostname / ID EDR</th>
-          <th style="width: 82px;">Endereço IP</th>
-          <th>Especificações de Hardware</th>
-          <th style="width: 118px;">Sistema Operacional</th>
-          <th style="width: 48px; text-align: center;">Bloq.</th>
-          <th style="width: 108px;">Proteção / Mitigação</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for asset in data.unified_assets %}
-        <tr>
-          <td>
-            <div style="font-weight: 800; color: #0f172a;">{{ asset.hostname }}</div>
-            <div style="font-family: monospace; font-size: 6.6pt; color: #64748b;">ID: {{ asset.endpoint_id[:10] }}</div>
-          </td>
-          <td style="font-family: monospace; font-size: 7.3pt;">{{ asset.ip }}</td>
-          <td>
-            {% if asset.cpu != '-' or asset.ram != '-' %}
-              <div class="hw-line">
-                <strong>{{ asset.cpu if asset.cpu != '-' else 'CPU não informada' }}</strong>
-                {% if asset.ram != '-' %} &nbsp;<span class="ram-pill">{{ asset.ram }} RAM</span>{% endif %}
-              </div>
-              <div class="hw-sub">GPU: {{ asset.gpu }}</div>
-            {% else %}
-              <span class="badge-muted">Aguardando ficha técnica GLPI</span>
-            {% endif %}
-          </td>
-          <td>{{ asset.os }}</td>
-          <td style="text-align: center; font-weight: 800;">{{ asset.blocked_count }}</td>
-          <td>
-            {% if asset.is_protected %}
-            <span class="badge-ok">{{ asset.remediation_status }}</span>
-            {% else %}
-            <span class="badge-err">{{ asset.remediation_status }}</span>
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% endif %}
-
+  <!-- PILAR 2: MONITORAMENTO DE BACKUPS E DISCOS -->
   {% if data.show_backups and data.backup_summary and data.backup_summary.active_channels %}
   <div class="section-flow">
-    <div class="section-title">Auditoria de Backups &amp; Continuidade ({{ data.backup_summary.host_slug }})</div>
-    <div class="summary-card" style="margin-bottom: 9px;">
-      {{ data.backup_summary.analyst_note }}
+    <div class="section-header">
+      <div class="section-title">2. Monitoramento de Backups e Discos</div>
+      <div class="section-tag">Continuidade de Negócios</div>
     </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card sky-top">
+        <div class="kpi-label">SLA Médio de Backups</div>
+        <div class="kpi-value {{ 'emerald' if (data.backup_summary.overall_sla_percent or 0) >= 95 else ('err' if (data.backup_summary.overall_sla_percent or 0) < 80 else 'accent') }}">
+          {{ data.backup_summary.overall_sla_percent }}%
+        </div>
+        <div class="kpi-sub">Disponibilidade consolidada (30 dias)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Rotinas Auditadas</div>
+        <div class="kpi-value">{{ data.backup_summary.active_channels | length }}</div>
+        <div class="kpi-sub">Camadas locais, réplicas e nuvem</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Volumes Monitorados</div>
+        <div class="kpi-value">{{ (data.backup_summary.disk_usage or []) | length }}</div>
+        <div class="kpi-sub">Capacidade de armazenamento</div>
+      </div>
+    </div>
+
+    <div class="sub-heading">Rotinas de Cópia de Segurança</div>
     <table class="data-table">
       <thead>
         <tr>
           <th>Camada / Rotina de Backup</th>
-          <th style="width: 85px;">Status Atual</th>
-          <th style="width: 80px;">SLA Mensal</th>
-          <th style="width: 105px;">Última Verificação</th>
+          <th style="width: 95px;">Status Atual</th>
+          <th style="width: 85px;">SLA Mensal</th>
+          <th style="width: 115px;">Última Verificação</th>
         </tr>
       </thead>
       <tbody>
@@ -567,7 +537,227 @@
             {% endif %}
           </td>
           <td><strong>{{ ch.sla_30d_percent }}%</strong></td>
-          <td>{{ ch.last_check }}</td>
+          <td style="font-family: monospace;">{{ ch.last_check }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if data.backup_summary.disk_usage %}
+    <div class="sub-heading">Ocupação de Discos e Armazenamento</div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Volume / Unidade</th>
+          <th style="width: 180px;">Nível de Ocupação</th>
+          <th style="width: 65px; text-align: right;">Uso</th>
+          <th style="width: 85px; text-align: center;">Condição</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in data.backup_summary.disk_usage %}
+        <tr>
+          <td><strong>{{ d.volume }}</strong></td>
+          <td>
+            <div class="disk-bar-track">
+              <div class="disk-bar-fill" style="width: {{ d.used_percent if d.used_percent <= 100 else 100 }}%; background-color: {{ '#dc2626' if d.used_percent >= 90 else ('#d97706' if d.used_percent >= 80 else '#059669') }};"></div>
+            </div>
+          </td>
+          <td style="text-align: right; font-weight: 800; font-family: monospace;">{{ d.used_percent }}%</td>
+          <td style="text-align: center;">
+            {% if d.used_percent >= 90 %}
+            <span class="badge-err">Crítico</span>
+            {% elif d.used_percent >= 80 %}
+            <span class="badge-warn">Atenção</span>
+            {% else %}
+            <span class="badge-ok">Saudável</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- PILAR 3: MONITORAMENTO DE SUPORTE -->
+  {% if data.show_glpi_tickets and data.glpi_summary %}
+  <div class="section-flow">
+    <div class="section-header">
+      <div class="section-title">3. Monitoramento de Suporte</div>
+      <div class="section-tag">Atendimentos &amp; Operação</div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Solicitações Abertas</div>
+        <div class="kpi-value">{{ data.glpi_summary.total_opened or 0 }}</div>
+        <div class="kpi-sub">Registradas na competência</div>
+      </div>
+      <div class="kpi-card emerald-top">
+        <div class="kpi-label">Solicitações Concluídas</div>
+        <div class="kpi-value emerald">{{ data.glpi_summary.total_resolved or 0 }}</div>
+        <div class="kpi-sub">Encerradas pela engenharia</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Parque Monitorado</div>
+        <div class="kpi-value">{{ (data.unified_assets or []) | length or (data.glpi_summary.inventory or {}).total_machines or 0 }}</div>
+        <div class="kpi-sub">Estações e servidores ativos</div>
+      </div>
+    </div>
+
+    {% if data.glpi_summary.recent_tickets %}
+    <div class="sub-heading">Principais Atendimentos do Período</div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 52px;">Ref.</th>
+          <th>Assunto / Solicitação</th>
+          <th style="width: 135px;">Categoria</th>
+          <th style="width: 72px;">Data</th>
+          <th style="width: 96px;">Situação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in data.glpi_summary.recent_tickets %}
+        <tr>
+          <td><strong>#{{ t.id }}</strong></td>
+          <td>{{ t.title }}</td>
+          <td>{{ t.category }}</td>
+          <td style="font-family: monospace;">{{ t.date }}</td>
+          <td><span class="badge-ok">{{ t.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="summary-card">
+      Operação estável durante a competência {{ data.reference_month }}, sem incidentes críticos de suporte registrados.
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- PLANTÃO DO ÓBITO (QUANDO HABILITADO) -->
+  {% if data.show_plantao_obito and data.plantao_obito %}
+  <div class="section-flow">
+    <div class="section-header">
+      <div class="section-title">Atendimentos Críticos — Plantão do Óbito</div>
+      <div class="section-tag">Registro de Plantão</div>
+    </div>
+    {% for item in data.plantao_obito %}
+    <div class="obito-card">
+      <div class="obito-header">
+        <span>#{{ item.ticket_id }} — {{ item.title }}</span>
+        <span class="badge-ok">{{ item.status }}</span>
+      </div>
+      <div class="obito-meta">
+        <strong>Abertura:</strong> {{ item.opened_at }} &nbsp;|&nbsp;
+        <strong>Encerramento:</strong> {{ item.closed_at }} &nbsp;|&nbsp;
+        <strong>Responsável:</strong> {{ item.technician }}
+      </div>
+      <div class="obito-validation">
+        <strong>Validação:</strong> {{ item.validation_text }}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- PILAR 4: ADEQUAÇÃO AO PROVIMENTO 243 -->
+  {% if data.show_provimento_cnj and data.provimento_cnj and data.provimento_cnj.has_project %}
+  <div class="section-flow">
+    <div class="section-header">
+      <div class="section-title">4. Adequação ao Provimento 243</div>
+      <div class="section-tag">Conformidade Normativa CNJ</div>
+    </div>
+
+    <div class="cnj-hero-box">
+      <div class="cnj-top">
+        <div>
+          <div style="font-size: 7pt; font-weight: 700; color: #64748b; text-transform: uppercase;">
+            Cronograma de Implementação Normativa • Ref. #{{ data.provimento_cnj.ticket_id }}
+          </div>
+          <div style="font-size: 10pt; font-weight: 800; color: #0f172a; margin-top: 2px;">
+            {{ data.provimento_cnj.project_title }}
+          </div>
+        </div>
+        <div class="cnj-percent-badge">{{ data.provimento_cnj.progress_percent }}%</div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" style="width: {{ data.provimento_cnj.progress_percent }}%;"></div>
+      </div>
+    </div>
+
+    {% if data.provimento_cnj.tasks %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 34px; text-align: center;">#</th>
+          <th>Etapa / Entregável Normativo</th>
+          <th style="width: 105px; text-align: center;">Situação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tk in data.provimento_cnj.tasks %}
+        <tr>
+          <td style="text-align: center; font-family: monospace; color: #64748b;">{{ loop.index }}</td>
+          <td>{{ tk.title }}</td>
+          <td style="text-align: center;">
+            {% if tk.completed %}
+            <span class="badge-ok">Concluída</span>
+            {% else %}
+            <span class="badge-warn">Em Execução</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- ANEXO: INVENTÁRIO CONSOLIDADO (COMPACTO E SEM NOMES DE FERRAMENTAS) -->
+  {% if data.show_glpi_inventory and data.unified_assets %}
+  <div class="section-flow">
+    <div class="section-header">
+      <div class="section-title">Anexo Técnico — Parque de Estações Monitoradas</div>
+      <div class="section-tag">{{ data.unified_assets | length }} Ativos</div>
+    </div>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 120px;">Estação</th>
+          <th style="width: 82px;">IP</th>
+          <th>Configuração de Hardware</th>
+          <th style="width: 48px; text-align: center;">Bloq.</th>
+          <th style="width: 112px; text-align: center;">Status de Segurança</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for asset in data.unified_assets %}
+        <tr>
+          <td><strong>{{ asset.hostname }}</strong></td>
+          <td style="font-family: monospace;">{{ asset.ip }}</td>
+          <td>
+            {% if asset.cpu != '-' or asset.ram != '-' %}
+              <span>{{ asset.cpu if asset.cpu != '-' else 'Hardware padrão' }}</span>
+              {% if asset.ram != '-' %} • <strong>{{ asset.ram }} RAM</strong>{% endif %}
+            {% else %}
+              <span class="badge-muted">Estação Monitorada</span>
+            {% endif %}
+          </td>
+          <td style="text-align: center; font-weight: 800; font-family: monospace;">{{ asset.blocked_count }}</td>
+          <td style="text-align: center;">
+            {% if asset.is_protected %}
+            <span class="badge-ok">{{ asset.remediation_status }}</span>
+            {% else %}
+            <span class="badge-err">{{ asset.remediation_status }}</span>
+            {% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>

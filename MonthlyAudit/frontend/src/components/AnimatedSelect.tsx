@@ -124,7 +124,10 @@ export function AnimatedSelect({
               </div>
             )}
 
-            <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+            <div
+              data-lenis-prevent
+              className="max-h-60 overflow-y-auto overscroll-contain p-1.5 space-y-0.5"
+            >
               {filtered.length === 0 ? (
                 <div className="px-3 py-5 text-center text-xs theme-text-muted">
                   Nenhum registro encontrado.

@@ -114,31 +114,61 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     localStorage.setItem("softlan_theme", theme);
   }, [theme]);
 
-  // Orquestração de animações de scroll GPU-only via GSAP ScrollTrigger.batch
+  // Orquestração de animações de scroll GPU-only via GSAP ScrollTrigger
   useEffect(() => {
     if (!mainContentRef.current) return;
 
     const mm = gsap.matchMedia();
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const elements = mainContentRef.current?.querySelectorAll(".scroll-card");
-      if (!elements || elements.length === 0) return;
-
-      gsap.set(elements, { opacity: 0, y: 20 });
-
-      ScrollTrigger.batch(elements, {
-        start: "top 92%",
-        once: true,
-        onEnter: (batch) => {
-          gsap.to(batch, {
-            opacity: 1,
-            y: 0,
-            duration: 0.55,
-            stagger: 0.06,
-            ease: "power3.out",
-            overwrite: true,
-          });
+      gsap.to(".gsap-scroll-progress", {
+        scaleX: 1,
+        ease: "none",
+        scrollTrigger: {
+          trigger: document.documentElement,
+          start: "top top",
+          end: "bottom bottom",
+          scrub: 0.25,
         },
       });
+
+      const cards = mainContentRef.current?.querySelectorAll(".scroll-card");
+      if (cards && cards.length > 0) {
+        gsap.set(cards, { opacity: 0, y: 28, scale: 0.98 });
+        ScrollTrigger.batch(cards, {
+          start: "top 92%",
+          once: true,
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              duration: 0.6,
+              stagger: 0.07,
+              ease: "power3.out",
+              overwrite: true,
+            });
+          },
+        });
+      }
+
+      const rows = mainContentRef.current?.querySelectorAll("tbody tr");
+      if (rows && rows.length > 0) {
+        gsap.set(rows, { opacity: 0, x: -12 });
+        ScrollTrigger.batch(rows, {
+          start: "top 95%",
+          once: true,
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              opacity: 1,
+              x: 0,
+              duration: 0.4,
+              stagger: 0.03,
+              ease: "power2.out",
+              overwrite: true,
+            });
+          },
+        });
+      }
     });
 
     return () => {
@@ -459,7 +489,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         />
       )}
 
-      <HeroShaderCanvas theme={theme} />
+      <HeroShaderCanvas theme={theme} isLoading={collecting || exporting} />
+      <div className="gsap-scroll-progress" aria-hidden="true" />
 
       <AnimatePresence>
         {themeWaveKey > 0 && (
@@ -639,9 +670,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             setTab("admin");
                             setAccountMenuOpen(false);
                           }}
-                          className="w-full ui-btn ui-btn-sm justify-start theme-nav-inactive"
+                          className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
                         >
-                          <UserCog className="w-4 h-4 theme-accent-text" />
+                          <UserCog className="w-4 h-4 theme-accent-text shrink-0" />
                           Gerenciar Ecossistemas &amp; Usuários
                         </button>
                       )}
@@ -649,9 +680,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                       <button
                         type="button"
                         onClick={onLogout}
-                        className="w-full ui-btn ui-btn-sm justify-start text-red-500 hover:bg-red-500/15"
+                        className="ui-btn ui-btn-sm ui-btn-menu text-red-500 hover:bg-red-500/15"
                       >
-                        <LogOut className="w-4 h-4" />
+                        <LogOut className="w-4 h-4 shrink-0" />
                         Encerrar Sessão
                       </button>
                     </motion.div>

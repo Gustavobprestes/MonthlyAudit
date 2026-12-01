@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
-import { Activity, Lock } from "lucide-react";
+import { Activity, Lock, Sparkles } from "lucide-react";
 import { HeroShaderCanvas } from "../components/HeroShaderCanvas";
 import { SoftlanBrand } from "../components/SoftlanBrand";
 import {
@@ -47,12 +47,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
 
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
-  const rotateX = useSpring(useTransform(mouseY, [-300, 300], [6, -6]), {
-    stiffness: 180,
+  const rotateX = useSpring(useTransform(mouseY, [-300, 300], [5, -5]), {
+    stiffness: 170,
     damping: 24,
   });
-  const rotateY = useSpring(useTransform(mouseX, [-300, 300], [-6, 6]), {
-    stiffness: 180,
+  const rotateY = useSpring(useTransform(mouseX, [-300, 300], [-5, 5]), {
+    stiffness: 170,
     damping: 24,
   });
 
@@ -61,6 +61,9 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
 
     const initGoogle = () => {
       if (!window.google || !googleBtnRef.current) return;
+      googleBtnRef.current.innerHTML = "";
+      const containerWidth = Math.min(Math.max(googleBtnRef.current.clientWidth || 280, 220), 340);
+
       window.google.accounts.id.initialize({
         client_id: clientId,
         hd: "softlanti.com.br",
@@ -81,10 +84,10 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         },
       });
       window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: "filled_black",
+        theme: savedTheme === "light" || savedTheme === "cloud" ? "outline" : "filled_black",
         size: "large",
-        shape: "pill",
-        width: 310,
+        shape: "rectangular",
+        width: containerWidth,
         text: "signin_with",
       });
     };
@@ -97,7 +100,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     }, 200);
 
     return () => clearInterval(timer);
-  }, [clientId, onSuccess]);
+  }, [clientId, onSuccess, savedTheme]);
 
   const handleDevLogin = async () => {
     setLoading(true);
@@ -130,7 +133,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         />
       )}
 
-      <HeroShaderCanvas theme={savedTheme} />
+      <HeroShaderCanvas theme={savedTheme} isLoading={loading} />
 
       <motion.header
         initial={{ opacity: 0, y: -20 }}
@@ -146,8 +149,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         </div>
       </motion.header>
 
-      <main className="relative z-10 w-full grid lg:grid-cols-12 gap-10 xl:gap-16 items-center my-auto py-10">
-        <div className="lg:col-span-7 xl:col-span-8 space-y-6">
+      <main className="relative z-10 w-full grid lg:grid-cols-12 gap-10 xl:gap-16 items-center my-auto py-8">
+        <div className="lg:col-span-7 xl:col-span-7 space-y-6">
           <motion.div
             initial={{ opacity: 0, x: -24 }}
             animate={{ opacity: 1, x: 0 }}
@@ -162,21 +165,22 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             initial={{ opacity: 0, y: 28 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.16 }}
-            className="text-4xl sm:text-6xl xl:text-7xl font-black tracking-tight leading-[1.03] theme-text-primary"
+            className="text-4xl sm:text-6xl xl:text-7xl font-black tracking-tight leading-[1.02] theme-text-primary"
           >
             Auditoria técnica de{" "}
-            <span className="theme-accent-text">precisão executiva.</span>
+            <span className="theme-accent-text drop-shadow-[0_0_24px_var(--accent-glow)]">
+              precisão executiva.
+            </span>
           </motion.h1>
 
           <motion.p
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.24 }}
-            className="theme-text-muted text-base sm:text-lg max-w-3xl leading-relaxed"
+            className="theme-text-muted text-base sm:text-lg max-w-2xl leading-relaxed"
           >
-            Consolidação automatizada de chamados GLPI, cronogramas de adequação ao Provimento CNJ,
-            telemetria de endpoints Bitdefender GravityZone e auditoria de backups em nuvem em um
-            único dossiê PDF padronizado.
+            Consolidação automatizada de segurança ativa, monitoramento de backups e discos,
+            governança de suporte e conformidade normativa em um único dossiê executivo.
           </motion.p>
 
           <motion.div
@@ -189,8 +193,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               {
                 Icon: IconBitdefenderShield,
                 tone: "emerald" as const,
-                label: "GravityZone",
-                sub: "Segurança Ativa",
+                label: "Segurança Ativa",
+                sub: "Proteção & Ameaças",
               },
               {
                 Icon: IconProvimentoCnj,
@@ -201,8 +205,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               {
                 Icon: IconBackupVault,
                 tone: "sky" as const,
-                label: "Backblaze & Zabbix",
-                sub: "SLA Contínuo",
+                label: "Continuidade",
+                sub: "Backups & Discos",
               },
             ].map((item) => (
               <div key={item.label} className="squircle-card p-4 flex items-center gap-3.5">
@@ -223,51 +227,82 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           initial={{ opacity: 0, scale: 0.94 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.85, delay: 0.2 }}
-          className="lg:col-span-5 xl:col-span-4"
+          className="lg:col-span-5 xl:col-span-5 max-w-md w-full lg:ml-auto"
         >
-          <div className="squircle-card p-8 sm:p-10 relative overflow-hidden">
-            <div className="flex items-center gap-2 text-xs font-mono theme-accent-text uppercase tracking-widest mb-3">
-              <Lock className="w-3.5 h-3.5" />
-              Acesso Corporativo Restrito
-            </div>
+          <div className="squircle-card p-7 sm:p-9 relative overflow-hidden">
+            {/* Halo sutil de topo */}
+            <div
+              className="pointer-events-none absolute -top-24 -right-24 h-48 w-48 rounded-full opacity-35 blur-3xl"
+              style={{ background: "var(--accent)" }}
+            />
 
-            <h2 className="text-2xl font-bold mb-2">Portal de Auditoria</h2>
-            <p className="text-sm theme-text-muted mb-8 leading-relaxed">
-              Autentique-se utilizando sua conta institucional{" "}
-              <span className="font-semibold theme-text-primary">@softlanti.com.br</span> ou
-              credencial Root autorizada no Google Workspace.
-            </p>
+            <div className="relative z-10">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2 text-xs font-mono theme-accent-text uppercase tracking-widest">
+                  <Lock className="w-3.5 h-3.5" />
+                  Acesso Corporativo
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full theme-pill text-[10px] font-mono">
+                  <Sparkles className="w-3 h-3 theme-accent-text" />
+                  SSO Ativo
+                </span>
+              </div>
 
-            <div className="flex flex-col items-center justify-center gap-3 py-5 px-4 rounded-2xl theme-pill">
-              {clientId && (
-                <div ref={googleBtnRef} className="min-h-[44px] flex items-center justify-center" />
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">
+                Portal de Auditoria
+              </h2>
+              <p className="text-xs sm:text-sm theme-text-muted mb-7 leading-relaxed">
+                Autentique-se com sua conta institucional{" "}
+                <span className="font-semibold theme-text-primary">@softlanti.com.br</span> para
+                acessar o estúdio executivo.
+              </p>
+
+              <div className="space-y-4">
+                {clientId && (
+                  <div className="w-full flex flex-col items-center justify-center p-2.5 rounded-2xl theme-pill">
+                    <div
+                      ref={googleBtnRef}
+                      className="w-full min-h-[44px] flex items-center justify-center overflow-hidden rounded-xl"
+                    />
+                  </div>
+                )}
+
+                {clientId && (
+                  <div className="flex items-center gap-3 text-[10px] font-mono uppercase tracking-widest theme-text-muted">
+                    <span className="h-px flex-1 bg-current opacity-15" />
+                    <span>ou ambiente local</span>
+                    <span className="h-px flex-1 bg-current opacity-15" />
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleDevLogin}
+                  className="w-full ui-btn theme-accent-bg"
+                >
+                  {loading
+                    ? "Sincronizando telemetria..."
+                    : "Entrar no Ambiente Local (Modo Teste)"}
+                </button>
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="mt-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-400"
+                >
+                  {error}
+                </div>
               )}
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handleDevLogin}
-                className="w-full ui-btn theme-accent-bg"
-              >
-                {loading ? "Validando credenciais..." : "Entrar no Ambiente Local (Modo Teste)"}
-              </button>
-            </div>
-
-            {error && (
               <div
-                role="alert"
-                className="mt-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-400"
+                className="mt-7 pt-4 border-t flex items-center justify-between text-[11px] theme-text-muted font-mono"
+                style={{ borderColor: "var(--border-subtle)" }}
               >
-                {error}
+                <span>OAuth 2.0 • TLS 1.3</span>
+                <span>© 2026 Gustavo Prestes</span>
               </div>
-            )}
-
-            <div
-              className="mt-8 pt-5 border-t flex items-center justify-between text-[11px] theme-text-muted font-mono"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
-              <span>SSO OAuth 2.0 • TLS 1.3</span>
-              <span>© 2026 Gustavo Prestes</span>
             </div>
           </div>
         </motion.div>

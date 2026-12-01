@@ -43,6 +43,10 @@ const THEME_PALETTES: Record<
   },
 };
 
+export function setGlobalShaderLoading(active: boolean) {
+  window.dispatchEvent(new CustomEvent("softlan:loading", { detail: active }));
+}
+
 const VERTEX_SHADER = `
   varying vec2 vUv;
   void main() {
@@ -51,11 +55,11 @@ const VERTEX_SHADER = `
   }
 `;
 
-// Simplex Noise 2D analítico (Ian McEwan / Ashima Arts): zero bordas de grade, zero costuras em movimento
 const FRAGMENT_SHADER = `
   precision highp float;
   uniform float uTime;
   uniform float uAspect;
+  uniform float uLoading;
   uniform vec2 uMouse;
   uniform vec3 uBaseColor;
   uniform vec3 uGlowColor;
@@ -102,29 +106,52 @@ const FRAGMENT_SHADER = `
     float n2 = snoise(centered * 2.65 - vec2(uTime * 0.028, uTime * 0.045) - mouseOffset * 0.5);
     float field = 0.5 + 0.35 * n1 + 0.15 * n2;
 
-    float contour = abs(sin(field * 15.707963));
-    float line = smoothstep(0.105, 0.012, contour);
+    float contour = abs(sin(field * (15.707963 + uLoading * 4.5)));
+    float line = smoothstep(0.105 + uLoading * 0.03, 0.012, contour);
+
+    float distCenter = length(centered);
+    float pulseWave = smoothstep(0.18, 0.0, abs(fract(distCenter * 0.7 - uTime * 0.45) - 0.5)) * uLoading;
 
     float distMouse = length(centered - mouseOffset * 1.35);
     float radialGlow = exp(-distMouse * 2.0);
 
-    vec3 color = mix(uBaseColor, uGlowColor, clamp(field, 0.0, 1.0) * 0.62);
-    color = mix(color, uLineColor, line * (0.28 + radialGlow * 0.42));
-    color = mix(color, uLineColor, radialGlow * 0.08);
+    vec3 color = mix(uBaseColor, uGlowColor, clamp(field, 0.0, 1.0) * (0.62 + uLoading * 0.22));
+    color = mix(color, uLineColor, line * (0.28 + radialGlow * 0.42 + uLoading * 0.28));
+    color = mix(color, uLineColor, radialGlow * 0.08 + pulseWave * 0.22);
 
     gl_FragColor = vec4(color, 1.0);
   }
 `;
 
-export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
+export function HeroShaderCanvas({
+  theme = "softlan",
+  isLoading = false,
+}: {
+  theme?: AppTheme;
+  isLoading?: boolean;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const targetPaletteRef = useRef(THEME_PALETTES[theme] || THEME_PALETTES.softlan);
+  const targetLoadingRef = useRef(isLoading ? 1 : 0);
   const renderStaticRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     targetPaletteRef.current = THEME_PALETTES[theme] || THEME_PALETTES.softlan;
     renderStaticRef.current?.();
   }, [theme]);
+
+  useEffect(() => {
+    targetLoadingRef.current = isLoading ? 1 : 0;
+  }, [isLoading]);
+
+  useEffect(() => {
+    const onGlobalLoading = (e: Event) => {
+      const custom = e as CustomEvent<boolean>;
+      targetLoadingRef.current = custom.detail ? 1 : 0;
+    };
+    window.addEventListener("softlan:loading", onGlobalLoading);
+    return () => window.removeEventListener("softlan:loading", onGlobalLoading);
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -160,6 +187,7 @@ export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
     const uniforms = {
       uTime: { value: 0 },
       uAspect: { value: width / Math.max(height, 1) },
+      uLoading: { value: targetLoadingRef.current },
       uMouse: { value: new THREE.Vector2(0.5, 0.5) },
       uBaseColor: { value: new THREE.Color(...initialPal.base) },
       uGlowColor: { value: new THREE.Color(...initialPal.glow) },
@@ -208,7 +236,7 @@ export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
     };
 
     let animId = 0;
-    const clock = new THREE.Clock();
+    let lastTime = performance.now();
 
     const stopLoop = () => {
       if (animId) {
@@ -217,15 +245,20 @@ export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
       }
     };
 
-    const renderLoop = () => {
+    const renderLoop = (now: number) => {
       if (document.hidden || reduceMotion) {
         animId = 0;
         return;
       }
 
-      uniforms.uTime.value = clock.getElapsedTime();
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
 
-      // Suavização contínua do cursor e das cores dos temas
+      // Suaviza transição de loading e acelera o tempo do shader durante carregamentos
+      uniforms.uLoading.value += (targetLoadingRef.current - uniforms.uLoading.value) * 0.06;
+      const speedMultiplier = 1.0 + uniforms.uLoading.value * 2.8;
+      uniforms.uTime.value += dt * speedMultiplier;
+
       uniforms.uMouse.value.lerp(targetMouse, 0.06);
 
       const pal = targetPaletteRef.current;
@@ -248,16 +281,14 @@ export function HeroShaderCanvas({ theme = "softlan" }: { theme?: AppTheme }) {
         return;
       }
       if (!document.hidden && !animId) {
+        lastTime = performance.now();
         animId = requestAnimationFrame(renderLoop);
       }
     };
 
     const onVisibilityChange = () => {
-      if (document.hidden) {
-        stopLoop();
-      } else {
-        startLoop();
-      }
+      if (document.hidden) stopLoop();
+      else startLoop();
     };
 
     const onMotionChange = (e: MediaQueryListEvent) => {

@@ -38,6 +38,18 @@ def _strip_html(raw: str | None) -> str:
     return re.sub(r"\s+", " ", clean).strip()
 
 
+def _clean_provimento_task_title(raw: str | None, fallback_id: Any) -> str:
+    """Remove texto-modelo interno do GLPI e entidades HTML, preservando o nome completo da etapa."""
+    clean = _strip_html(raw).replace("\xa0", " ").replace("&nbsp;", " ")
+    clean = re.sub(
+        r"(?i)\s*Descri[çc][ãa]o\s*/\s*Detalhamento\s+da\s+Tarefa\s*:.*$",
+        "",
+        clean,
+    )
+    clean = re.sub(r"\s+", " ", clean).strip(" -–—:")
+    return clean or f"Etapa #{fallback_id}"
+
+
 def _format_br_datetime(raw: str | None) -> str:
     if not raw:
         return "-"
@@ -429,11 +441,11 @@ class GLPIService:
                         is_done = state == 2
                         if is_done:
                             done_count += 1
-                        clean_text = _strip_html(tk.get("content"))
+                        task_title = _clean_provimento_task_title(tk.get("content"), tk.get("id"))
                         parsed_tasks.append(
                             {
                                 "id": tk.get("id"),
-                                "title": clean_text[:180] or f"Etapa #{tk.get('id')}",
+                                "title": task_title,
                                 "completed": is_done,
                                 "date": str(tk.get("date") or "")[:10],
                             }

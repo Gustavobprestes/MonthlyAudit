@@ -450,3 +450,128 @@
   background: var(--accent);
   border-radius: 99px;
 }
+
+/* ==========================================================================
+   RESPONSIVIDADE FLUIDA DE CONTROLES & BOTÕES
+   ========================================================================== */
+:root {
+  --control-height: clamp(2.5rem, 2.3rem + 0.5vw, 2.85rem);
+  --control-font: clamp(0.8125rem, 0.78rem + 0.15vw, 0.9rem);
+}
+
+.ui-control,
+.theme-input,
+.ui-btn {
+  font-size: var(--control-font);
+}
+
+/* ==========================================================================
+   CORREÇÃO DE ALINHAMENTO EM MENUS + BARRA DE SCROLL GSAP
+   ========================================================================== */
+   
+.ui-btn-menu {
+  justify-content: flex-start !important;
+  text-align: left;
+  width: 100%;
+  padding-inline: 0.75rem;
+  padding-block: 0.5rem;
+  white-space: normal !important;
+  line-height: 1.3 !important;
+  height: auto !important;
+}
+
+.gsap-scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  z-index: 9998;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  box-shadow: 0 0 12px var(--accent-glow);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   LIQUID GLASS 3D PROFUNDO (BORDAS CHANFRADAS, REFRAÇÃO E VOLUME iOS)
+   ========================================================================== */
+[data-theme="glass"] .squircle-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.06) 42%,
+    rgba(10, 20, 40, 0.34) 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.26);
+  border-top: 1.5px solid rgba(255, 255, 255, 0.68);
+  border-left: 1.5px solid rgba(255, 255, 255, 0.45);
+  border-bottom: 1.5px solid rgba(0, 0, 0, 0.45);
+  border-right: 1.5px solid rgba(56, 189, 248, 0.22);
+  backdrop-filter: blur(16px) saturate(200%) contrast(1.08);
+  -webkit-backdrop-filter: blur(16px) saturate(200%) contrast(1.08);
+  box-shadow:
+    0 28px 54px -20px rgba(0, 0, 0, 0.65),
+    0 8px 20px -8px rgba(56, 189, 248, 0.2),
+    inset 0 2px 2px rgba(255, 255, 255, 0.62),
+    inset 2px 0 2px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.48),
+    inset -2px 0 4px rgba(56, 189, 248, 0.14);
+}
+
+[data-theme="glass"] .ui-control,
+[data-theme="glass"] .theme-input {
+  background: linear-gradient(
+    180deg,
+    rgba(5, 12, 26, 0.52) 0%,
+    rgba(255, 255, 255, 0.09) 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border-top-color: rgba(0, 0, 0, 0.42);
+  border-bottom-color: rgba(255, 255, 255, 0.48);
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.45),
+    0 1.5px 0 rgba(255, 255, 255, 0.28);
+}
+
+[data-theme="glass"] .theme-accent-bg {
+  background: linear-gradient(
+    180deg,
+    #a5e3ff 0%,
+    #38bdf8 46%,
+    #0284c7 100%
+  );
+  color: #03111f;
+  border: 1.5px solid rgba(255, 255, 255, 0.68);
+  border-bottom-color: rgba(2, 62, 102, 0.75);
+  box-shadow:
+    0 14px 28px -8px rgba(56, 189, 248, 0.6),
+    inset 0 2.5px 2px rgba(255, 255, 255, 0.85),
+    inset 0 -3.5px 6px rgba(3, 105, 161, 0.6);
+}
+
+[data-theme="glass"] .theme-accent-bg:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-2px);
+  box-shadow:
+    0 18px 34px -8px rgba(56, 189, 248, 0.72),
+    inset 0 2.5px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -3.5px 6px rgba(3, 105, 161, 0.6);
+}
+
+[data-theme="glass"] .ui-btn-secondary,
+[data-theme="glass"] .theme-pill {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-top-color: rgba(255, 255, 255, 0.56);
+  border-bottom-color: rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 10px 20px -10px rgba(0, 0, 0, 0.55),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.48),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.35);
+}

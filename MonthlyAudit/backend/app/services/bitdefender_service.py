@@ -336,17 +336,38 @@ class BitdefenderService:
                 except Exception:
                     continue
 
-            # Indexa bloqueios/quarentena por endpointId e endpointName
+            # Indexa bloqueios/quarentena por endpointId e endpointName + lista detalhada de eventos
             blocks_by_id: dict[str, list[str]] = {}
             blocks_by_name: dict[str, list[str]] = {}
+            threat_events: list[dict[str, str]] = []
             for qi in quarantine_items:
                 ep_id = str(qi.get("endpointId") or qi.get("computerId") or "").strip()
-                ep_nm = str(qi.get("endpointName") or qi.get("computerName") or "").strip().lower()
-                threat = str(qi.get("threatName") or qi.get("fileName") or "Ameaça Bloqueada").strip()
+                ep_nm = str(qi.get("endpointName") or qi.get("computerName") or "Estação").strip()
+                ep_ip = str(qi.get("endpointIp") or qi.get("ipAddress") or "-").strip()
+                threat = str(qi.get("threatName") or "Ameaça Bloqueada").strip()
+                file_path = str(
+                    qi.get("fileName") or qi.get("filePath") or qi.get("origin") or "-"
+                ).strip()
+                action = str(qi.get("actionTaken") or "Quarentena / Bloqueado").strip()
+                detected_at = _format_bd_date(
+                    qi.get("quarantinedOn") or qi.get("detectionDate") or qi.get("date")
+                )
+
                 if ep_id:
                     blocks_by_id.setdefault(ep_id, []).append(threat)
                 if ep_nm:
-                    blocks_by_name.setdefault(ep_nm, []).append(threat)
+                    blocks_by_name.setdefault(ep_nm.lower(), []).append(threat)
+
+                threat_events.append(
+                    {
+                        "endpoint": ep_nm,
+                        "ip": ep_ip,
+                        "threat": threat,
+                        "target": file_path[:90],
+                        "action": action,
+                        "date": detected_at,
+                    }
+                )
 
             total_endpoints = len(all_endpoints)
             managed_count = 0
@@ -439,6 +460,7 @@ class BitdefenderService:
                 "expiration_date": license_meta["expiration_date"],
                 "product_name": license_meta["product_name"],
                 "endpoints": endpoint_rows,
+                "threat_events": threat_events,
             }
         except Exception as exc:
             logger.exception("Erro ao coletar auditoria Bitdefender para %s: %s", company_id, exc)
@@ -455,5 +477,6 @@ class BitdefenderService:
                 "expiration_date": "Não informada",
                 "product_name": "GravityZone",
                 "endpoints": [],
+                "threat_events": [],
                 "error": str(exc),
             }
