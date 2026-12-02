@@ -1,6 +1,10 @@
 import asyncio
 import re
+from datetime import datetime, timedelta, timezone
+
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.responses import RedirectResponse
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,17 +16,29 @@ from app.core.security import (
     require_admin,
     verify_google_workspace_token,
 )
-from app.models.domain import AuditReportHistory, ClientMapping, ReportTemplate, UserAccount
+from app.models.domain import (
+    AuditReportHistory,
+    ClientMapping,
+    ReportTemplate,
+    ScheduledEmailJob,
+    UserAccount,
+)
 from app.schemas.audit import (
     ClientMappingCreate,
     EditableAuditPayload,
     GoogleLoginRequest,
     ReportTemplateCreate,
+    ScheduledEmailJobCreate,
+    ScheduledEmailJobUpdate,
+    SendHistoryEmailRequest,
+    SignatureCardUpdate,
     UserRoleUpdate,
 )
 from app.services.bitdefender_service import BitdefenderService
 from app.services.glpi_service import GLPIService
+from app.services.gmail_service import GmailService, encrypt_token
 from app.services.pdf_service import generate_softlan_audit_pdf
+from app.services.scheduler_service import execute_scheduled_job
 from app.services.zabbix_service import ZabbixService
 
 router = APIRouter(prefix="/api/v1")
@@ -645,3 +661,276 @@ async def reprint_history_pdf(
             "Content-Disposition": f'attachment; filename="Auditoria_{record.reference_month}_{record.id}.pdf"'
         },
     )
+
+
+@router.post("/audit/history/{history_id}/send-email")
+async def send_history_pdf_email(
+    history_id: int,
+    payload: SendHistoryEmailRequest,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    """Envia um PDF já arquivado no histórico usando o Gmail conectado do perfil logado."""
+    owner_res = await db.execute(
+        select(UserAccount).where(UserAccount.email == user["sub"].lower())
+    )
+    owner = owner_res.scalar_one_or_none()
+    if not owner or not owner.gmail_refresh_token_enc:
+        raise HTTPException(
+            status_code=400,
+            detail="Sua conta Gmail não está conectada. Conecte na aba Agendamentos antes de enviar.",
+        )
+
+    rec_res = await db.execute(
+        select(AuditReportHistory).where(AuditReportHistory.id == history_id)
+    )
+    record = rec_res.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=404, detail="Relatório histórico não encontrado.")
+
+    to_list = [e.strip() for e in payload.recipients.replace(";", ",").split(",") if e.strip()]
+    cc_list = (
+        [e.strip() for e in payload.cc_recipients.replace(";", ",").split(",") if e.strip()]
+        if payload.cc_recipients
+        else []
+    )
+    if not to_list:
+        raise HTTPException(status_code=400, detail="Informe ao menos um destinatário válido.")
+
+    pdf_bytes, _ = generate_softlan_audit_pdf(
+        record.snapshot_payload, generated_by=record.generated_by
+    )
+
+    safe_client = record.client_name.replace(" ", "_")
+    filename = f"Auditoria_SoftlanTI_{record.reference_month}_{safe_client}.pdf"
+
+    subject = payload.subject.replace("{cliente}", record.client_name).replace(
+        "{mes}", record.reference_month
+    )
+    body = payload.body.replace("{cliente}", record.client_name).replace(
+        "{mes}", record.reference_month
+    )
+
+    try:
+        await GmailService().send_pdf_email(
+            encrypted_refresh_token=owner.gmail_refresh_token_enc,
+            sender_email=owner.email,
+            to_emails=to_list,
+            cc_emails=cc_list,
+            subject=subject,
+            body_text=body,
+            pdf_bytes=pdf_bytes,
+            pdf_filename=filename,
+            signature_card_data=(
+                owner.email_signature_data if payload.include_signature_card else None
+            ),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Falha ao enviar via Gmail: {exc}")
+
+    return {"ok": True, "recipients": to_list, "filename": filename}
+
+
+# ==================== GMAIL OAUTH & AGENDAMENTOS POR PERFIL ====================
+
+
+@router.get("/gmail/status")
+async def gmail_status(
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(select(UserAccount).where(UserAccount.email == user["sub"].lower()))
+    account = res.scalar_one_or_none()
+    return {
+        "connected": bool(account and account.gmail_refresh_token_enc),
+        "email": user["sub"].lower(),
+        "connected_at": account.gmail_connected_at if account else None,
+        "has_signature_card": bool(account and account.email_signature_data),
+        "signature_card_data": account.email_signature_data if account else None,
+    }
+
+
+@router.get("/gmail/connect")
+async def gmail_connect_url(user: dict = Depends(get_current_user)):
+    state_payload = {
+        "sub": user["sub"].lower(),
+        "purpose": "gmail_oauth",
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+    }
+    state = jwt.encode(state_payload, settings.SECRET_KEY, algorithm="HS256")
+    try:
+        auth_url = GmailService().build_auth_url(state=state, login_hint=user["sub"].lower())
+        return {"auth_url": auth_url}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/gmail/callback")
+async def gmail_oauth_callback(
+    code: str,
+    state: str,
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        decoded = jwt.decode(state, settings.SECRET_KEY, algorithms=["HS256"])
+        if decoded.get("purpose") != "gmail_oauth" or not decoded.get("sub"):
+            raise ValueError("Estado OAuth inválido.")
+        email = str(decoded["sub"]).lower()
+    except Exception:
+        return RedirectResponse(f"{settings.FRONTEND_URL}/?gmail=error")
+
+    try:
+        refresh_token = await GmailService().exchange_code_for_refresh_token(code)
+        res = await db.execute(select(UserAccount).where(UserAccount.email == email))
+        account = res.scalar_one_or_none()
+        if not account:
+            raise RuntimeError("Perfil de usuário não encontrado.")
+
+        account.gmail_refresh_token_enc = encrypt_token(refresh_token)
+        account.gmail_connected_at = datetime.now(timezone.utc)
+        await db.commit()
+        return RedirectResponse(f"{settings.FRONTEND_URL}/?gmail=connected")
+    except Exception:
+        return RedirectResponse(f"{settings.FRONTEND_URL}/?gmail=error")
+
+
+@router.post("/gmail/disconnect")
+async def gmail_disconnect(
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(select(UserAccount).where(UserAccount.email == user["sub"].lower()))
+    account = res.scalar_one_or_none()
+    if account:
+        account.gmail_refresh_token_enc = None
+        account.gmail_connected_at = None
+        await db.commit()
+    return {"connected": False}
+
+
+@router.put("/gmail/signature")
+async def save_gmail_signature(
+    payload: SignatureCardUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    if not payload.image_data.startswith("data:image/"):
+        raise HTTPException(status_code=400, detail="Envie uma imagem PNG, JPG ou WebP válida.")
+    if len(payload.image_data) > 2_800_000:
+        raise HTTPException(status_code=400, detail="A imagem deve ter no máximo 2 MB.")
+    res = await db.execute(select(UserAccount).where(UserAccount.email == user["sub"].lower()))
+    account = res.scalar_one_or_none()
+    if not account:
+        raise HTTPException(status_code=404, detail="Perfil não encontrado.")
+    account.email_signature_data = payload.image_data
+    await db.commit()
+    return {"has_signature_card": True, "signature_card_data": account.email_signature_data}
+
+
+@router.delete("/gmail/signature")
+async def delete_gmail_signature(
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(select(UserAccount).where(UserAccount.email == user["sub"].lower()))
+    account = res.scalar_one_or_none()
+    if account:
+        account.email_signature_data = None
+        await db.commit()
+    return {"has_signature_card": False, "signature_card_data": None}
+
+
+@router.get("/schedules")
+async def list_schedules(
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(
+        select(ScheduledEmailJob)
+        .where(ScheduledEmailJob.owner_email == user["sub"].lower())
+        .order_by(desc(ScheduledEmailJob.created_at))
+    )
+    return res.scalars().all()
+
+
+@router.post("/schedules")
+async def create_schedule(
+    payload: ScheduledEmailJobCreate,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    job = ScheduledEmailJob(
+        owner_email=user["sub"].lower(),
+        **payload.model_dump(),
+    )
+    db.add(job)
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+@router.put("/schedules/{job_id}")
+async def update_schedule(
+    job_id: int,
+    payload: ScheduledEmailJobUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(
+        select(ScheduledEmailJob).where(
+            ScheduledEmailJob.id == job_id,
+            ScheduledEmailJob.owner_email == user["sub"].lower(),
+        )
+    )
+    job = res.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
+
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        setattr(job, k, v)
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+@router.delete("/schedules/{job_id}")
+async def delete_schedule(
+    job_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(
+        select(ScheduledEmailJob).where(
+            ScheduledEmailJob.id == job_id,
+            ScheduledEmailJob.owner_email == user["sub"].lower(),
+        )
+    )
+    job = res.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
+
+    await db.delete(job)
+    await db.commit()
+    return {"deleted": True, "id": job_id}
+
+
+@router.post("/schedules/{job_id}/run-now")
+async def run_schedule_now(
+    job_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(
+        select(ScheduledEmailJob).where(
+            ScheduledEmailJob.id == job_id,
+            ScheduledEmailJob.owner_email == user["sub"].lower(),
+        )
+    )
+    job = res.scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Agendamento não encontrado.")
+
+    result = await execute_scheduled_job(job.id)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error", "Falha no envio."))
+    return result

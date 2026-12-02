@@ -1,11 +1,43 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import select, text
 from app.api.routes import router
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, init_db
 from app.models.domain import ReportTemplate
+from app.services.scheduler_service import start_scheduler, stop_scheduler
+
+
+async def _ensure_gmail_columns() -> None:
+    """Garante que as colunas de integração Gmail e assinatura existam em bancos já criados."""
+    async with AsyncSessionLocal() as db:
+        await db.execute(
+            text(
+                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_refresh_token_enc TEXT;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_connected_at TIMESTAMPTZ;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS email_signature_data TEXT;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS include_signature_card BOOLEAN NOT NULL DEFAULT TRUE;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS history_report_id INTEGER REFERENCES audit_report_history(id) ON DELETE SET NULL;"
+            )
+        )
+        await db.commit()
 
 
 async def _seed_default_templates() -> None:
@@ -42,8 +74,13 @@ async def _seed_default_templates() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    await _ensure_gmail_columns()
     await _seed_default_templates()
-    yield
+    start_scheduler()
+    try:
+        yield
+    finally:
+        stop_scheduler()
 
 
 app = FastAPI(

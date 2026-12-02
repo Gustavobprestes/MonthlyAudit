@@ -168,3 +168,34 @@ export interface HistoryRecord {
   generated_by: string;
   generated_at: string;
 }
+
+export interface GmailStatus {
+  connected: boolean;
+  email: string;
+  connected_at: string | null;
+  has_signature_card?: boolean;
+  signature_card_data?: string | null;
+}
+
+export interface ScheduledEmailJob {
+  include_signature_card?: boolean;
+  id: number;
+  owner_email: string;
+  client_mapping_id: number;
+  template_id: number | null;
+  recipients: string;
+  cc_recipients: string | null;
+  subject: string;
+  body: string;
+  day_of_month: number;
+  send_hour: number;
+  send_minute: number;
+  month_offset: -1 | 0;
+  is_active: boolean;
+  last_run_at: string | null;
+  last_status: "sent" | "error" | null;
+  last_error: string | null;
+  created_at: string | null;
+  history_report_id?: number | null;
+}
+

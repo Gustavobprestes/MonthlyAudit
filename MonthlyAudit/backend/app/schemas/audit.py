@@ -74,3 +74,71 @@ class EditableAuditPayload(BaseModel):
     bitdefender_summary: dict[str, Any] | None = None
     backup_summary: dict[str, Any] | None = None
     unified_assets: list[dict[str, Any]] = []
+
+
+class SignatureCardUpdate(BaseModel):
+    image_data: str = Field(..., min_length=30)
+
+
+class ScheduledEmailJobCreate(BaseModel):
+    client_mapping_id: int
+    template_id: int | None = None
+    recipients: str = Field(..., min_length=5)
+    cc_recipients: str | None = None
+    subject: str = Field(..., min_length=3, max_length=255)
+    body: str = Field(..., min_length=3)
+    day_of_month: int = Field(1, ge=1, le=28)
+    send_hour: int = Field(8, ge=0, le=23)
+    send_minute: int = Field(0, ge=0, le=59)
+    month_offset: Literal[-1, 0] = -1
+    is_active: bool = True
+    include_signature_card: bool = True
+    history_report_id: int | None = None
+
+
+class ScheduledEmailJobUpdate(BaseModel):
+    client_mapping_id: int | None = None
+    template_id: int | None = None
+    recipients: str | None = None
+    cc_recipients: str | None = None
+    subject: str | None = None
+    body: str | None = None
+    day_of_month: int | None = Field(None, ge=1, le=28)
+    send_hour: int | None = Field(None, ge=0, le=23)
+    send_minute: int | None = Field(None, ge=0, le=59)
+    month_offset: Literal[-1, 0] | None = None
+    is_active: bool | None = None
+    include_signature_card: bool | None = None
+    history_report_id: int | None = None
+
+class ScheduledEmailJobOut(BaseModel):
+    id: int
+    owner_email: str
+    client_mapping_id: int
+    template_id: int | None
+    recipients: str
+    cc_recipients: str | None
+    subject: str
+    body: str
+    day_of_month: int
+    send_hour: int
+    send_minute: int
+    month_offset: int
+    is_active: bool
+    include_signature_card: bool = True
+    last_run_at: datetime | None = None
+    last_status: str | None = None
+    last_error: str | None = None
+    created_at: datetime | None = None
+    history_report_id: int | None = None
+
+    class Config:
+        from_attributes = True
+
+
+class SendHistoryEmailRequest(BaseModel):
+    recipients: str = Field(..., min_length=5)
+    cc_recipients: str | None = None
+    subject: str = Field(..., min_length=3, max_length=255)
+    body: str = Field(..., min_length=3)
+    include_signature_card: bool = True

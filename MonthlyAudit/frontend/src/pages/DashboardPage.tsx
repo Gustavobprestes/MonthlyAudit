@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { HomeTab } from "../features/dashboard/components/HomeTab";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { SchedulesTab } from "../features/dashboard/components/SchedulesTab";
 import { MonthYearPicker } from "../components/MonthYearPicker";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -16,19 +18,18 @@ import {
   Cpu,
   ShieldCheck,
   Palette,
-  X,
   UserCog,
-  ChevronDown,
   Crown,
   User as UserIcon,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   HeartPulse,
   SlidersHorizontal,
   LayoutGrid,
   Monitor,
   Server,
+  Mail,
+  Home,
+  Check,
 } from "lucide-react";
 import { HeroShaderCanvas } from "../components/HeroShaderCanvas";
 import { SoftlanBrand } from "../components/SoftlanBrand";
@@ -67,6 +68,8 @@ interface DashboardPageProps {
   onLogout: () => void;
 }
 
+type GlassyNavKey = "home" | "audit" | "schedules" | "admin" | "account";
+
 export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const isAdmin = user.role === "admin";
 
@@ -74,15 +77,17 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     const saved = localStorage.getItem("softlan_theme") as AppTheme | null;
     return saved && THEMES.some((t) => t.value === saved) ? saved : "softlan";
   });
-  const [themeWaveKey, setThemeWaveKey] = useState<number>(0);
 
-  const [tab, setTab] = useState<"audit" | "history" | "admin">("audit");
+  const [tab, setTab] = useState<"home" | "audit" | "schedules" | "history" | "admin">("home");
+  const [activeHeaderNav, setActiveHeaderNav] = useState<GlassyNavKey>("home");
   const [auditSubView, setAuditSubView] = useState<"all" | "executive" | "backups" | "assets">(
     "all"
   );
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => window.innerWidth >= 1024);
+
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
   const mainContentRef = useRef<HTMLElement>(null);
 
   const [clients, setClients] = useState<ClientMapping[]>([]);
@@ -114,78 +119,90 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     localStorage.setItem("softlan_theme", theme);
   }, [theme]);
 
-  // Orquestração de animações de scroll GPU-only via GSAP ScrollTrigger
+  // Orquestração de animações de scroll GPU-only via GSAP ScrollTrigger (sincronizada via rAF)
   useEffect(() => {
     if (!mainContentRef.current) return;
 
-    const mm = gsap.matchMedia();
-    mm.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.to(".gsap-scroll-progress", {
-        scaleX: 1,
-        ease: "none",
-        scrollTrigger: {
-          trigger: document.documentElement,
-          start: "top top",
-          end: "bottom bottom",
-          scrub: 0.25,
-        },
+    let mm: gsap.MatchMedia | null = null;
+    const rafId = window.requestAnimationFrame(() => {
+      if (!mainContentRef.current) return;
+
+      mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.to(".gsap-scroll-progress", {
+          scaleX: 1,
+          ease: "none",
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: 0.25,
+          },
+        });
+
+        const cards = mainContentRef.current?.querySelectorAll(".scroll-card");
+        if (cards && cards.length > 0) {
+          gsap.set(cards, { opacity: 0, y: 20, force3D: true });
+          ScrollTrigger.batch(cards, {
+            start: "top 92%",
+            once: true,
+            onEnter: (batch) => {
+              gsap.to(batch, {
+                opacity: 1,
+                y: 0,
+                duration: 0.5,
+                stagger: 0.05,
+                ease: "power3.out",
+                force3D: true,
+                overwrite: true,
+              });
+            },
+          });
+        }
+
+        const rows = mainContentRef.current?.querySelectorAll("tbody tr");
+        if (rows && rows.length > 0) {
+          gsap.set(rows, { opacity: 0, x: -10, force3D: true });
+          ScrollTrigger.batch(rows, {
+            start: "top 95%",
+            once: true,
+            onEnter: (batch) => {
+              gsap.to(batch, {
+                opacity: 1,
+                x: 0,
+                duration: 0.35,
+                stagger: 0.025,
+                ease: "power2.out",
+                force3D: true,
+                overwrite: true,
+              });
+            },
+          });
+        }
+
+        ScrollTrigger.refresh();
       });
-
-      const cards = mainContentRef.current?.querySelectorAll(".scroll-card");
-      if (cards && cards.length > 0) {
-        gsap.set(cards, { opacity: 0, y: 28, scale: 0.98 });
-        ScrollTrigger.batch(cards, {
-          start: "top 92%",
-          once: true,
-          onEnter: (batch) => {
-            gsap.to(batch, {
-              opacity: 1,
-              y: 0,
-              scale: 1,
-              duration: 0.6,
-              stagger: 0.07,
-              ease: "power3.out",
-              overwrite: true,
-            });
-          },
-        });
-      }
-
-      const rows = mainContentRef.current?.querySelectorAll("tbody tr");
-      if (rows && rows.length > 0) {
-        gsap.set(rows, { opacity: 0, x: -12 });
-        ScrollTrigger.batch(rows, {
-          start: "top 95%",
-          once: true,
-          onEnter: (batch) => {
-            gsap.to(batch, {
-              opacity: 1,
-              x: 0,
-              duration: 0.4,
-              stagger: 0.03,
-              ease: "power2.out",
-              overwrite: true,
-            });
-          },
-        });
-      }
     });
 
     return () => {
-      mm.revert();
+      window.cancelAnimationFrame(rafId);
+      mm?.revert();
     };
   }, [tab, auditSubView, auditData, clients.length, history.length]);
 
   const handleThemeChange = (newTheme: AppTheme) => {
     if (newTheme === theme) return;
     setTheme(newTheme);
-    setThemeWaveKey((prev) => prev + 1);
+    setThemeMenuOpen(false);
   };
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
         setAccountMenuOpen(false);
+      }
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
+        setThemeMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleOutside);
@@ -196,6 +213,22 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     setToast(msg);
     setTimeout(() => setToast(null), 3500);
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const gmailParam = params.get("gmail");
+    if (gmailParam === "connected") {
+      setTab("schedules");
+      setActiveHeaderNav("schedules");
+      notify("Conta Gmail conectada com sucesso para envios agendados!");
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (gmailParam === "error") {
+      setTab("schedules");
+      setActiveHeaderNav("schedules");
+      notify("Não foi possível conectar a conta Gmail. Verifique as credenciais OAuth.");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   const loadInitialData = async () => {
     const [cList, tList, hList] = await Promise.all([
@@ -221,6 +254,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     if (!selectedClientId) return;
     setCollecting(true);
     setTab("audit");
+    setActiveHeaderNav("audit");
     setAuditSubView("all");
     setAssetSearch("");
     setAssetStatusFilter("all");
@@ -391,111 +425,66 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const cnjTasks = auditData?.provimento_cnj?.tasks ?? [];
   const plantaoObitoList = auditData?.plantao_obito ?? [];
 
-  const SidebarBody = () => (
-    <div className="flex flex-col h-full justify-between p-5">
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <SoftlanBrand subtitle="Monthly Audit" compact />
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden h-9 w-9 flex items-center justify-center rounded-xl theme-nav-inactive cursor-pointer"
-            aria-label="Fechar menu"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+  const navigateTo = (
+    target: "home" | "audit" | "schedules" | "history" | "admin",
+    navKey?: GlassyNavKey
+  ) => {
+    setTab(target);
+    setAccountMenuOpen(false);
+    if (navKey) {
+      setActiveHeaderNav(navKey);
+    } else if (target === "home") {
+      setActiveHeaderNav("home");
+    } else if (target === "audit") {
+      setActiveHeaderNav("audit");
+    } else if (target === "schedules") {
+      setActiveHeaderNav("schedules");
+    } else if (target === "admin") {
+      setActiveHeaderNav("admin");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
-        <div className="space-y-1.5">
-          <div className="text-[10px] font-mono uppercase tracking-widest theme-text-muted px-3 mb-2">
-            Navegação
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setTab("audit");
-              if (window.innerWidth < 1024) setSidebarOpen(false);
-            }}
-            className={`w-full ui-btn justify-start ${
-              tab === "audit" ? "theme-accent-bg" : "theme-nav-inactive"
-            }`}
-          >
-            <FileText className="w-4 h-4 shrink-0" />
-            Estúdio de Auditoria
-          </button>
+  const handleGlassyNavClick = (key: GlassyNavKey) => {
+    if (key === "account") {
+      setAccountMenuOpen((prev) => !prev);
+      setActiveHeaderNav("account");
+      return;
+    }
+    setAccountMenuOpen(false);
+    setActiveHeaderNav(key);
+    if (key === "home") {
+      setTab("home");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (key === "audit") {
+      setTab("audit");
+    } else if (key === "schedules") {
+      setTab("schedules");
+    } else if (key === "admin" && isAdmin) {
+      setTab("admin");
+    }
+  };
 
-          <button
-            type="button"
-            onClick={() => {
-              setTab("history");
-              if (window.innerWidth < 1024) setSidebarOpen(false);
-            }}
-            className={`w-full ui-btn justify-between ${
-              tab === "history" ? "theme-accent-bg" : "theme-nav-inactive"
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <History className="w-4 h-4 shrink-0" />
-              Histórico de PDFs
-            </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full theme-pill tabular-nums-strict">
-              {history.length}
-            </span>
-          </button>
+  const glassyNavItems: { key: GlassyNavKey; label: string; icon: typeof Home }[] = [
+    { key: "home", label: "Início", icon: Home },
+    { key: "audit", label: "Estúdio", icon: FileText },
+    { key: "schedules", label: "Agendamentos", icon: Mail },
+    ...(isAdmin ? [{ key: "admin" as const, label: "Admin", icon: ShieldCheck }] : []),
+    { key: "account", label: "Conta", icon: UserIcon },
+  ];
 
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                setTab("admin");
-                if (window.innerWidth < 1024) setSidebarOpen(false);
-              }}
-              className={`w-full ui-btn justify-between ${
-                tab === "admin" ? "theme-accent-bg" : "theme-nav-inactive"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 shrink-0" />
-                Administração
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full theme-pill">
-                Admin
-              </span>
-            </button>
-          )}
-        </div>
-
-        <div
-          className="pt-4 border-t space-y-2.5"
-          style={{ borderColor: "var(--border-subtle)" }}
-        >
-          <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest theme-text-muted px-1">
-            <Palette className="w-3.5 h-3.5 theme-accent-text" />
-            Aparência &amp; Tema
-          </div>
-          <AnimatedSelect
-            value={theme}
-            searchable={false}
-            onChange={(val) => handleThemeChange(val as AppTheme)}
-            options={THEMES}
-          />
-        </div>
-      </div>
-
-      <div
-        className="pt-4 border-t text-[11px] font-mono theme-text-muted space-y-1"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        <div className="flex items-center justify-between">
-          <span>Perfil Ativo:</span>
-          <span className="font-bold theme-accent-text uppercase">
-            {isAdmin ? "Administrador" : "Operador"}
-          </span>
-        </div>
-        <div className="truncate">© 2026 Gustavo Prestes</div>
-      </div>
-    </div>
-  );
+  const railItems: {
+    id: "home" | "audit" | "schedules" | "history" | "admin";
+    label: string;
+    icon: typeof FileText;
+    badge?: number;
+  }[] = [
+    { id: "home", label: "Início (Softlan TI)", icon: Home },
+    { id: "audit", label: "Estúdio de Auditoria", icon: FileText },
+    { id: "schedules", label: "Agendamentos Gmail", icon: Mail },
+    { id: "history", label: "Histórico de PDFs", icon: History, badge: history.length },
+    ...(isAdmin ? [{ id: "admin" as const, label: "Administração", icon: ShieldCheck }] : []),
+  ];
 
   const sectionToggles: { key: keyof AuditPayload; label: string }[] = [
     { key: "show_glpi_tickets", label: "Chamados GLPI" },
@@ -520,23 +509,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       <div className="gsap-scroll-progress" aria-hidden="true" />
 
       <AnimatePresence>
-        {themeWaveKey > 0 && (
-          <motion.div
-            key={themeWaveKey}
-            initial={{ opacity: 0.55, scale: 0.2 }}
-            animate={{ opacity: 0, scale: 2.6 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 1.35, ease: [0.16, 1, 0.3, 1] }}
-            style={{
-              background:
-                "radial-gradient(circle, var(--accent-glow) 0%, transparent 70%)",
-            }}
-            className="fixed inset-0 z-40 pointer-events-none"
-          />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
         {toast && (
           <motion.div
             role="status"
@@ -554,202 +526,254 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         )}
       </AnimatePresence>
 
-      <AnimatePresence initial={false}>
-        {sidebarOpen && (
-          <motion.aside
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 276, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-            className="hidden lg:block shrink-0 relative z-20 overflow-hidden"
-          >
-            <div className="w-[276px] p-4 h-[100svh] sticky top-0">
-              <div className="squircle-card h-full">
-                <SidebarBody />
-              </div>
-            </div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
+      {/* SIDE NAV: ICON RAIL COMPACTO */}
+      <aside
+        aria-label="Navegação lateral rápida"
+        className="hidden md:flex shrink-0 relative z-30 pl-3.5 py-4"
+      >
+        <div className="squircle-card w-[68px] h-[calc(100svh-2rem)] sticky top-4 flex flex-col items-center justify-between py-4 px-2">
+          <div className="flex flex-col items-center gap-2.5 w-full">
+            {railItems.map((item) => {
+              const IconComp = item.icon;
+              const isActive = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateTo(item.id)}
+                  title={item.label}
+                  aria-label={item.label}
+                  className={`group relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
+                    isActive
+                      ? "theme-accent-bg shadow-lg"
+                      : "theme-nav-inactive hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  <IconComp className="w-[18px] h-[18px]" />
+                  {typeof item.badge === "number" && item.badge > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent)] text-white text-[9px] font-mono font-bold flex items-center justify-center shadow">
+                      {item.badge}
+                    </span>
+                  )}
+                  <span
+                    style={{
+                      backgroundColor: "var(--bg-surface-strong)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                    className="pointer-events-none opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all absolute left-[calc(100%+12px)] whitespace-nowrap px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold theme-text-primary shadow-xl z-50"
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-      <AnimatePresence>
-        {sidebarOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 lg:hidden bg-black/60 backdrop-blur-sm flex"
-          >
-            <motion.div
-              initial={{ x: -280 }}
-              animate={{ x: 0 }}
-              exit={{ x: -280 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-              style={{
-                backgroundColor: "var(--bg-surface-strong)",
-                borderColor: "var(--border-subtle)",
-              }}
-              className="w-72 h-full border-r shadow-2xl theme-text-primary"
+          {/* Botão de Tema com Popover no Icon Rail */}
+          <div ref={themeMenuRef} className="relative flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setThemeMenuOpen((prev) => !prev)}
+              title="Alterar Aparência & Tema"
+              aria-label="Alterar Aparência & Tema"
+              className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
+                themeMenuOpen ? "theme-accent-bg" : "theme-pill hover:opacity-90"
+              }`}
             >
-              <SidebarBody />
-            </motion.div>
-            <div className="flex-1" onClick={() => setSidebarOpen(false)} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <Palette className="w-[18px] h-[18px]" />
+            </button>
+
+            <AnimatePresence>
+              {themeMenuOpen && (
+                <motion.div
+                  data-lenis-prevent
+                  initial={{ opacity: 0, x: -8, scale: 0.96 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: -8, scale: 0.96 }}
+                  style={{
+                    backgroundColor: "var(--bg-surface-strong)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                  className="absolute left-[calc(100%+14px)] bottom-0 w-56 rounded-2xl border shadow-2xl p-2 space-y-1 z-50 max-h-72 overflow-y-auto overscroll-contain"
+                >
+                  <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-widest theme-text-muted">
+                    Aparência &amp; Tema
+                  </div>
+                  {THEMES.map((t) => {
+                    const selected = t.value === theme;
+                    return (
+                      <button
+                        key={t.value}
+                        type="button"
+                        onClick={() => handleThemeChange(t.value)}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer ${
+                          selected ? "bg-[var(--bg-hover)] font-bold" : "hover:bg-[var(--bg-hover)]"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate">{t.label}</div>
+                          {t.sublabel && (
+                            <div className="text-[10px] theme-text-muted truncate">
+                              {t.sublabel}
+                            </div>
+                          )}
+                        </div>
+                        {selected && <Check className="w-3.5 h-3.5 theme-accent-text shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </aside>
 
       <div className="flex-1 min-w-0 flex flex-col justify-between relative z-10 min-h-[100svh]">
         <div className="w-full">
-          <header className="sticky top-0 z-30 w-full px-[var(--gutter-inline)] pt-4">
-            <div className="squircle-card px-4 sm:px-5 h-16 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSidebarOpen((prev) => !prev)}
-                  className="h-10 w-10 flex items-center justify-center rounded-xl theme-pill hover:opacity-85 transition cursor-pointer"
-                  title={sidebarOpen ? "Recolher menu lateral" : "Expandir menu lateral"}
-                  aria-label="Alternar menu lateral"
-                >
-                  {sidebarOpen ? (
-                    <PanelLeftClose className="w-5 h-5 theme-accent-text" />
-                  ) : (
-                    <PanelLeftOpen className="w-5 h-5 theme-accent-text" />
-                  )}
-                </button>
+          {/* TOP BAR: MARCA À ESQUERDA + GLASSY NAVIGATION TAB NO CANTO SUPERIOR DIREITO */}
+          <header className="sticky top-0 z-30 w-full px-[var(--gutter-inline)] pt-4 pb-1 flex flex-wrap items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => navigateTo("home", "home")}
+              className="squircle-card px-4 py-2.5 flex items-center gap-3 cursor-pointer hover:opacity-95 transition"
+              title="Voltar para a página inicial"
+            >
+              <SoftlanBrand subtitle="Monthly Audit" compact />
+            </button>
 
-                {!sidebarOpen && (
-                  <div className="hidden sm:block">
-                    <SoftlanBrand subtitle="Monthly Audit" compact />
-                  </div>
-                )}
+            <div ref={accountMenuRef} className="relative ml-auto">
+              <nav
+                aria-label="Navegação principal"
+                className="glassy-nav-dock rounded-2xl px-1.5 py-1 flex items-center gap-1"
+              >
+                {glassyNavItems.map((item) => {
+                  const IconComp = item.icon;
+                  const isActive =
+                    (item.key === "account" && accountMenuOpen) ||
+                    (item.key !== "account" && !accountMenuOpen && activeHeaderNav === item.key);
 
-                <div className="lg:hidden">
-                  <SoftlanBrand subtitle="Audit" compact />
-                </div>
-
-                <nav
-                  aria-label="Navegação rápida"
-                  className="hidden md:flex items-center gap-1 p-1 rounded-xl theme-pill"
-                >
-                  {[
-                    { id: "audit" as const, label: "Estúdio" },
-                    { id: "history" as const, label: `Histórico (${history.length})` },
-                    ...(isAdmin ? [{ id: "admin" as const, label: "Admin" }] : []),
-                  ].map((item) => (
+                  return (
                     <button
-                      key={item.id}
+                      key={item.key}
                       type="button"
-                      onClick={() => setTab(item.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        tab === item.id ? "theme-accent-bg" : "theme-nav-inactive"
+                      onClick={() => handleGlassyNavClick(item.key)}
+                      title={item.label}
+                      aria-label={item.label}
+                      className={`relative px-3.5 py-2.5 rounded-xl flex items-center justify-center transition-colors cursor-pointer overflow-hidden ${
+                        isActive
+                          ? "text-[var(--accent)]"
+                          : "theme-text-muted hover:text-[var(--text-primary)]"
                       }`}
                     >
-                      {item.label}
-                    </button>
-                  ))}
-                </nav>
-
-                <div
-                  className="hidden 2xl:flex items-center gap-2 text-xs font-mono theme-text-muted pl-3 border-l"
-                  style={{ borderColor: "var(--border-subtle)" }}
-                >
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>
-                    {tab === "audit" && "ESTÚDIO DE AUDITORIA MENSAL"}
-                    {tab === "history" && "ARQUIVO IMUTÁVEL DE RELATÓRIOS"}
-                    {tab === "admin" && "PAINEL DE ADMINISTRAÇÃO & GOVERNANÇA"}
-                  </span>
-                </div>
-              </div>
-
-              <div ref={accountMenuRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setAccountMenuOpen((prev) => !prev)}
-                  className="flex items-center gap-3 px-3 py-1.5 rounded-2xl theme-pill hover:opacity-90 transition cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-full theme-accent-bg flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                    {user.name.slice(0, 2)}
-                  </div>
-                  <div className="hidden sm:block text-left">
-                    <div className="text-xs font-bold leading-tight theme-text-primary">
-                      {user.name}
-                    </div>
-                    <div className="text-[10px] font-mono theme-text-muted flex items-center gap-1">
-                      {isAdmin ? (
+                      {isActive && (
                         <>
-                          <Crown className="w-3 h-3 theme-accent-text" /> Administrador
-                        </>
-                      ) : (
-                        <>
-                          <UserIcon className="w-3 h-3" /> Analista Emissor
+                          <motion.span
+                            layoutId="glassy-nav-light-bar"
+                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                            className="nav-top-light-bar absolute top-0 left-2.5 right-2.5 h-[2.5px] rounded-full"
+                          />
+                          <motion.span
+                            layoutId="glassy-nav-light-cone"
+                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                            className="nav-top-light-cone pointer-events-none absolute inset-0"
+                          />
                         </>
                       )}
-                    </div>
-                  </div>
-                  <ChevronDown className="w-4 h-4 theme-text-muted" />
-                </button>
+                      <IconComp className="w-[18px] h-[18px] relative z-10" />
+                    </button>
+                  );
+                })}
+              </nav>
 
-                <AnimatePresence>
-                  {accountMenuOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 6, scale: 1 }}
-                      exit={{ opacity: 0, y: -6, scale: 0.97 }}
-                      style={{
-                        backgroundColor: "var(--bg-surface-strong)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                      className="absolute right-0 mt-1 w-64 rounded-2xl border shadow-2xl p-3 space-y-2 z-50 theme-text-primary"
+              <AnimatePresence>
+                {accountMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 8, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                    style={{
+                      backgroundColor: "var(--bg-surface-strong)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                    className="absolute right-0 mt-1 w-64 rounded-2xl border shadow-2xl p-3 space-y-2 z-50 theme-text-primary"
+                  >
+                    <div
+                      className="px-2 py-1.5 border-b flex items-center gap-2.5"
+                      style={{ borderColor: "var(--border-subtle)" }}
                     >
-                      <div
-                        className="px-2 py-1.5 border-b"
-                        style={{ borderColor: "var(--border-subtle)" }}
-                      >
+                      <div className="w-8 h-8 rounded-full theme-accent-bg flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                        {user.name.slice(0, 2)}
+                      </div>
+                      <div className="min-w-0">
                         <div className="text-xs font-bold truncate">{user.name}</div>
-                        <div className="text-[11px] font-mono theme-text-muted truncate">
-                          {user.sub}
+                        <div className="text-[10px] font-mono theme-text-muted flex items-center gap-1 truncate">
+                          {isAdmin ? (
+                            <>
+                              <Crown className="w-3 h-3 theme-accent-text shrink-0" /> Administrador
+                            </>
+                          ) : (
+                            <>
+                              <UserIcon className="w-3 h-3 shrink-0" /> Analista Emissor
+                            </>
+                          )}
                         </div>
                       </div>
+                    </div>
 
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTab("admin");
-                            setAccountMenuOpen(false);
-                          }}
-                          className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
-                        >
-                          <UserCog className="w-4 h-4 theme-accent-text shrink-0" />
-                          Gerenciar Ecossistemas &amp; Usuários
-                        </button>
-                      )}
+                    <button
+                      type="button"
+                      onClick={() => navigateTo("history")}
+                      className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
+                    >
+                      <History className="w-4 h-4 theme-accent-text shrink-0" />
+                      Histórico de PDFs ({history.length})
+                    </button>
 
+                    {isAdmin && (
                       <button
                         type="button"
-                        onClick={onLogout}
-                        className="ui-btn ui-btn-sm ui-btn-menu text-red-500 hover:bg-red-500/15"
+                        onClick={() => navigateTo("admin", "admin")}
+                        className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
                       >
-                        <LogOut className="w-4 h-4 shrink-0" />
-                        Encerrar Sessão
+                        <UserCog className="w-4 h-4 theme-accent-text shrink-0" />
+                        Gerenciar Ecossistemas &amp; Usuários
                       </button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={onLogout}
+                      className="ui-btn ui-btn-sm ui-btn-menu text-red-500 hover:bg-red-500/15"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      Encerrar Sessão
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </header>
 
-          <main ref={mainContentRef} className="w-full px-[var(--gutter-inline)] py-6">
+          <main ref={mainContentRef} className="w-full px-[var(--gutter-inline)] py-5">
             <AnimatePresence mode="wait">
+              {tab === "home" && (
+                <HomeTab
+                  userName={user.name}
+                  clientsCount={clients.length}
+                  historyCount={history.length}
+                  templatesCount={templates.length}
+                  isAdmin={isAdmin}
+                  onNavigate={(target) => navigateTo(target)}
+                />
+              )}
               {tab === "audit" && (
                 <motion.div
                   key="tab-audit"
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.25 }}
+                  transition={{ duration: 0.2 }}
                   className="space-y-5 w-full"
                 >
                   {/* Barra de Seleção de Cliente e Competência */}
@@ -821,7 +845,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={() => setTab("admin")}
+                          onClick={() => navigateTo("admin", "admin")}
                           className="ui-btn theme-accent-bg"
                         >
                           <Plus className="w-4 h-4" />
@@ -1081,6 +1105,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               Parecer Executivo da Engenharia (Editável)
                             </label>
                             <textarea
+                              data-lenis-prevent
                               rows={6}
                               value={auditData.executive_summary || ""}
                               onChange={(e) =>
@@ -1111,7 +1136,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                         {auditData.provimento_cnj.progress_percent}%
                                       </span>
                                     </div>
-                                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                    <div
+                                      data-lenis-prevent
+                                      className="space-y-2 max-h-64 overflow-y-auto overscroll-contain pr-1"
+                                    >
                                       {cnjTasks.map((task) => (
                                         <div
                                           key={task.id}
@@ -1500,12 +1528,22 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 </motion.div>
               )}
 
+              {tab === "schedules" && (
+                <SchedulesTab
+                  clients={clients}
+                  templates={templates}
+                  onNotify={notify}
+                  onBusyChange={setExporting}
+                />
+              )}
+
               {tab === "history" && (
                 <HistoryTab
                   history={history}
                   isAdmin={isAdmin}
                   defaultMonth={referenceMonth}
                   onDeleteHistory={handleDeleteHistory}
+                  onNotify={notify}
                 />
               )}
 
@@ -1516,7 +1554,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   managedUsers={managedUsers}
                   onOpenAudit={(clientId) => {
                     setSelectedClientId(clientId);
-                    setTab("audit");
+                    navigateTo("audit", "audit");
                   }}
                   onCreateClient={() => {
                     setEditingClient(null);

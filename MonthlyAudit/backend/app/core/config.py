@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ALLOWED_GOOGLE_DOMAIN: str = "softlanti.com.br"
     GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GMAIL_REDIRECT_URI: str = "http://localhost:8080/api/v1/gmail/callback"
+    FRONTEND_URL: str = "http://localhost:8080"
+    TOKEN_ENCRYPTION_KEY: str = ""
     ADMIN_EMAILS: str = "gustavo@softlanti.com.br,gbonaguraprestes@gmail.com"
 
     DATABASE_URL: str
