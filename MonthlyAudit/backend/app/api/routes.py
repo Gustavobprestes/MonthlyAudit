@@ -19,6 +19,7 @@ from app.core.security import (
 from app.models.domain import (
     AuditReportHistory,
     ClientMapping,
+    PdfLetterhead,
     ReportTemplate,
     ScheduledEmailJob,
     UserAccount,
@@ -27,6 +28,7 @@ from app.schemas.audit import (
     ClientMappingCreate,
     EditableAuditPayload,
     GoogleLoginRequest,
+    PdfLetterheadCreate,
     ReportTemplateCreate,
     ScheduledEmailJobCreate,
     ScheduledEmailJobUpdate,
@@ -167,6 +169,25 @@ def _merge_inventory_and_bitdefender(
 
     unified.sort(key=lambda item: item["hostname"].lower())
     return unified
+
+
+async def _resolve_letterhead(db: AsyncSession, letterhead_id: int | None) -> dict | None:
+    """Resolve os dados do papel timbrado salvo no PostgreSQL para renderização no WeasyPrint."""
+    if not letterhead_id:
+        return None
+    res = await db.execute(select(PdfLetterhead).where(PdfLetterhead.id == letterhead_id))
+    lh = res.scalar_one_or_none()
+    if not lh:
+        return None
+    return {
+        "id": lh.id,
+        "name": lh.name,
+        "image_data": lh.image_data,
+        "margin_top_mm": lh.margin_top_mm,
+        "margin_bottom_mm": lh.margin_bottom_mm,
+        "hide_default_header": lh.hide_default_header,
+        "hide_default_footer": lh.hide_default_footer,
+    }
 
 
 async def _sync_user_account(db: AsyncSession, user_info: dict) -> UserAccount:
@@ -321,7 +342,7 @@ async def update_user_role(
     if account.email in settings.root_admin_set:
         raise HTTPException(
             status_code=403,
-            detail="Contas Root Admin (gustavo@softlanti.com.br e gbonaguraprestes@gmail.com) são protegidas e imutáveis.",
+            detail="Contas Root Admin são protegidas e imutáveis.",
         )
     if account.email == admin["sub"].lower() and payload.role != "admin":
         raise HTTPException(
@@ -423,6 +444,50 @@ async def delete_client_mapping(
     return {"deleted": True, "id": client_id}
 
 
+# ==================== PAPÉIS TIMBRADOS (PDF A4) ====================
+
+
+@router.get("/letterheads")
+async def list_letterheads(
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(select(PdfLetterhead).order_by(PdfLetterhead.name))
+    return res.scalars().all()
+
+
+@router.post("/letterheads")
+async def create_letterhead(
+    payload: PdfLetterheadCreate,
+    db: AsyncSession = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    if not payload.image_data.startswith("data:image/"):
+        raise HTTPException(status_code=400, detail="Envie uma imagem PNG, JPG ou WebP válida.")
+    if len(payload.image_data) > 6_000_000:
+        raise HTTPException(status_code=400, detail="A imagem do timbrado deve ter no máximo 4 MB.")
+    lh = PdfLetterhead(**payload.model_dump(), created_by=admin["sub"])
+    db.add(lh)
+    await db.commit()
+    await db.refresh(lh)
+    return lh
+
+
+@router.delete("/letterheads/{letterhead_id}")
+async def delete_letterhead(
+    letterhead_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    res = await db.execute(select(PdfLetterhead).where(PdfLetterhead.id == letterhead_id))
+    lh = res.scalar_one_or_none()
+    if not lh:
+        raise HTTPException(status_code=404, detail="Papel timbrado não encontrado.")
+    await db.delete(lh)
+    await db.commit()
+    return {"deleted": True, "id": letterhead_id}
+
+
 # ==================== TEMPLATES E AUDITORIA ====================
 
 
@@ -465,8 +530,10 @@ async def update_template(
         "show_glpi_tickets",
         "show_glpi_inventory",
         "show_provimento_cnj",
+        "show_plantao_obito",
         "show_bitdefender",
         "show_backups",
+        "letterhead_id",
         "default_executive_summary",
     ):
         if field in payload:
@@ -511,7 +578,7 @@ async def collect_audit_preview(
 
     glpi_data, bd_data, zbx_data = await asyncio.gather(
         glpi.collect_client_audit(client_map.glpi_entity_id, month),
-        bd.collect_security_audit(client_map.bitdefender_company_id),
+        bd.collect_security_audit(client_map.bitdefender_company_id, month),
         zbx.collect_backup_audit(client_map.zabbix_host_slug, month),
     )
 
@@ -560,6 +627,7 @@ async def collect_audit_preview(
         "client_name": client_map.display_name,
         "reference_month": month,
         "template_name": "Padrão Completo Softlan TI",
+        "letterhead_id": None,
         "show_glpi_tickets": True,
         "show_glpi_inventory": True,
         "show_provimento_cnj": bool(provimento and provimento.get("has_project")),
@@ -586,7 +654,10 @@ async def export_audit_pdf(
     user: dict = Depends(get_current_user),
 ):
     data_dict = payload.model_dump()
-    pdf_bytes, sha256_hash = generate_softlan_audit_pdf(data_dict, generated_by=user["name"])
+    letterhead = await _resolve_letterhead(db, payload.letterhead_id)
+    pdf_bytes, sha256_hash = generate_softlan_audit_pdf(
+        data_dict, generated_by=user["name"], letterhead=letterhead
+    )
 
     history_entry = AuditReportHistory(
         client_mapping_id=payload.client_mapping_id,
@@ -651,8 +722,9 @@ async def reprint_history_pdf(
     if not record:
         raise HTTPException(status_code=404, detail="Relatório histórico não encontrado.")
 
+    letterhead = await _resolve_letterhead(db, record.snapshot_payload.get("letterhead_id"))
     pdf_bytes, _ = generate_softlan_audit_pdf(
-        record.snapshot_payload, generated_by=record.generated_by
+        record.snapshot_payload, generated_by=record.generated_by, letterhead=letterhead
     )
     return Response(
         content=pdf_bytes,
@@ -697,8 +769,9 @@ async def send_history_pdf_email(
     if not to_list:
         raise HTTPException(status_code=400, detail="Informe ao menos um destinatário válido.")
 
+    letterhead = await _resolve_letterhead(db, record.snapshot_payload.get("letterhead_id"))
     pdf_bytes, _ = generate_softlan_audit_pdf(
-        record.snapshot_payload, generated_by=record.generated_by
+        record.snapshot_payload, generated_by=record.generated_by, letterhead=letterhead
     )
 
     safe_client = record.client_name.replace(" ", "_")

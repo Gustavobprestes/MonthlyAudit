@@ -18,6 +18,8 @@ import {
   Server,
   ShieldCheck,
 } from "lucide-react";
+import { useMouseParallax } from "../../../hooks/useMouseParallax";
+import { pageTransitionVariants } from "../../../lib/motion";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -148,6 +150,9 @@ export function HomeTab({
   onNavigate,
 }: HomeTabProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const diagramRef = useRef<HTMLDivElement>(null);
+  useMouseParallax(diagramRef, { strength: 8 });
+
   const [activeStep, setActiveStep] = useState<ShowcaseStepKey>("01");
   const [explodedManual, setExplodedManual] = useState(false);
 
@@ -206,10 +211,10 @@ export function HomeTab({
     <motion.div
       ref={containerRef}
       key="tab-home"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
+      variants={pageTransitionVariants}
+      initial="initial"
+      animate="animate"
+      exit="exit"
       className="space-y-8 w-full overflow-x-clip"
     >
       {/* 1. HERO SOFTLAN TI + ARQUITETURA EM CAMADAS */}
@@ -327,153 +332,155 @@ export function HomeTab({
                 className="relative rounded-2xl bg-black/25 border p-2.5 overflow-hidden"
                 style={{ borderColor: "var(--border-subtle)" }}
               >
-                <svg
-                  viewBox="0 0 560 360"
-                  className="w-full h-auto"
-                  role="img"
-                  aria-label="Arquitetura em camadas Softlan TI: Bitdefender, GLPI Agent para monitoramento e Backblaze"
-                >
-                  <g opacity="0.2">
-                    <path
-                      d="M80 305 L280 205 L480 305 L280 405 Z"
-                      fill="none"
-                      stroke="#38BDF8"
-                      strokeWidth="0.6"
-                      strokeDasharray="3 3"
-                    />
-                    <line
-                      x1="280"
-                      y1="16"
-                      x2="280"
-                      y2="345"
-                      stroke="#38BDF8"
-                      strokeWidth="0.6"
-                      strokeDasharray="4 4"
-                    />
-                  </g>
-
-                  {/* CAMADA BASE: BACKBLAZE */}
-                  <g
-                    className="transition-transform duration-500"
-                    style={{ transform: explodedManual ? "translateY(14px)" : "translateY(0px)" }}
+                <div ref={diagramRef} className="will-change-transform">
+                  <svg
+                    viewBox="0 0 560 360"
+                    className="w-full h-auto"
+                    role="img"
+                    aria-label="Arquitetura em camadas Softlan TI: Bitdefender, GLPI Agent para monitoramento e Backblaze"
                   >
-                    <polygon
-                      points="280,255 388,305 280,350 172,305"
-                      fill="#0E172E"
-                      stroke="#38BDF8"
-                      strokeWidth="1"
-                    />
-                    <polygon
-                      points="280,263 372,305 280,342 188,305"
-                      fill="#141B2D"
-                      stroke="#FF5A1F"
-                      strokeWidth="1"
-                      strokeOpacity="0.8"
-                    />
-                    <circle cx="330" cy="305" r="3" fill="#10B981" />
-                  </g>
+                    <g opacity="0.2">
+                      <path
+                        d="M80 305 L280 205 L480 305 L280 405 Z"
+                        fill="none"
+                        stroke="#38BDF8"
+                        strokeWidth="0.6"
+                        strokeDasharray="3 3"
+                      />
+                      <line
+                        x1="280"
+                        y1="16"
+                        x2="280"
+                        y2="345"
+                        stroke="#38BDF8"
+                        strokeWidth="0.6"
+                        strokeDasharray="4 4"
+                      />
+                    </g>
 
-                  {/* CAMADA INTERMEDIÁRIA: GLPI AGENT PARA MONITORAMENTO */}
-                  <g
-                    className="transition-transform duration-500"
-                    style={{ transform: explodedManual ? "translateY(2px)" : "translateY(0px)" }}
-                  >
-                    <polygon
-                      points="280,175 402,232 280,288 158,232"
-                      fill="#111A33"
-                      stroke="#38BDF8"
-                      strokeWidth="1"
-                    />
-                    <polyline
-                      points="210,232 248,250 280,235 315,252 355,232"
-                      fill="none"
-                      stroke="#FF5A1F"
-                      strokeWidth="1.3"
-                    />
-                    <polygon
-                      points="280,140 335,166 280,192 225,166"
-                      fill="#181F32"
-                      stroke="#38BDF8"
-                      strokeWidth="1"
-                    />
-                    <polygon
-                      points="280,154 302,164 280,174 258,164"
-                      fill="#FF5A1F"
-                      fillOpacity="0.25"
-                      stroke="#FF5A1F"
-                      strokeWidth="1.2"
-                    />
-                    <circle cx="280" cy="164" r="3.5" fill="#10B981" />
-                  </g>
+                    {/* CAMADA BASE: BACKBLAZE */}
+                    <g
+                      className="transition-transform duration-500"
+                      style={{ transform: explodedManual ? "translateY(14px)" : "translateY(0px)" }}
+                    >
+                      <polygon
+                        points="280,255 388,305 280,350 172,305"
+                        fill="#0E172E"
+                        stroke="#38BDF8"
+                        strokeWidth="1"
+                      />
+                      <polygon
+                        points="280,263 372,305 280,342 188,305"
+                        fill="#141B2D"
+                        stroke="#FF5A1F"
+                        strokeWidth="1"
+                        strokeOpacity="0.8"
+                      />
+                      <circle cx="330" cy="305" r="3" fill="#10B981" />
+                    </g>
 
-                  {/* CAMADA SUPERIOR: BITDEFENDER */}
-                  <g
-                    className="transition-transform duration-500"
-                    style={{ transform: explodedManual ? "translateY(-16px)" : "translateY(0px)" }}
-                  >
-                    <polygon
-                      points="280,82 390,130 280,178 170,130"
-                      fill="#38BDF8"
-                      fillOpacity="0.1"
-                      stroke="#38BDF8"
-                      strokeWidth="1"
-                    />
-                    <path
-                      d="M 205 94 C 205 42, 355 42, 355 94 C 355 114, 315 126, 280 126 C 245 126, 205 114, 205 94 Z"
-                      fill="#10B981"
-                      fillOpacity="0.16"
-                      stroke="#10B981"
-                      strokeWidth="1.1"
-                    />
-                    <polygon
-                      points="280,56 294,63 294,78 280,88 266,78 266,63"
-                      fill="#10B981"
-                      fillOpacity="0.22"
-                      stroke="#10B981"
-                      strokeWidth="1.2"
-                    />
-                  </g>
+                    {/* CAMADA INTERMEDIÁRIA: GLPI AGENT PARA MONITORAMENTO */}
+                    <g
+                      className="transition-transform duration-500"
+                      style={{ transform: explodedManual ? "translateY(2px)" : "translateY(0px)" }}
+                    >
+                      <polygon
+                        points="280,175 402,232 280,288 158,232"
+                        fill="#111A33"
+                        stroke="#38BDF8"
+                        strokeWidth="1"
+                      />
+                      <polyline
+                        points="210,232 248,250 280,235 315,252 355,232"
+                        fill="none"
+                        stroke="#FF5A1F"
+                        strokeWidth="1.3"
+                      />
+                      <polygon
+                        points="280,140 335,166 280,192 225,166"
+                        fill="#181F32"
+                        stroke="#38BDF8"
+                        strokeWidth="1"
+                      />
+                      <polygon
+                        points="280,154 302,164 280,174 258,164"
+                        fill="#FF5A1F"
+                        fillOpacity="0.25"
+                        stroke="#FF5A1F"
+                        strokeWidth="1.2"
+                      />
+                      <circle cx="280" cy="164" r="3.5" fill="#10B981" />
+                    </g>
 
-                  {/* RÓTULOS DE CAMADA */}
-                  <g
-                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                    fontSize="10.5"
-                    fontWeight="600"
-                  >
-                    <polyline
-                      points="348,72 400,46 436,46"
-                      fill="none"
-                      stroke="#10B981"
-                      strokeWidth="1"
-                    />
-                    <circle cx="348" cy="72" r="2.5" fill="#10B981" />
-                    <text x="442" y="49" fill="#10B981">
-                      BITDEFENDER
-                    </text>
+                    {/* CAMADA SUPERIOR: BITDEFENDER */}
+                    <g
+                      className="transition-transform duration-500"
+                      style={{ transform: explodedManual ? "translateY(-16px)" : "translateY(0px)" }}
+                    >
+                      <polygon
+                        points="280,82 390,130 280,178 170,130"
+                        fill="#38BDF8"
+                        fillOpacity="0.1"
+                        stroke="#38BDF8"
+                        strokeWidth="1"
+                      />
+                      <path
+                        d="M 205 94 C 205 42, 355 42, 355 94 C 355 114, 315 126, 280 126 C 245 126, 205 114, 205 94 Z"
+                        fill="#10B981"
+                        fillOpacity="0.16"
+                        stroke="#10B981"
+                        strokeWidth="1.1"
+                      />
+                      <polygon
+                        points="280,56 294,63 294,78 280,88 266,78 266,63"
+                        fill="#10B981"
+                        fillOpacity="0.22"
+                        stroke="#10B981"
+                        strokeWidth="1.2"
+                      />
+                    </g>
 
-                    <polyline
-                      points="226,164 156,136 122,136"
-                      fill="none"
-                      stroke="#38BDF8"
-                      strokeWidth="1"
-                    />
-                    <circle cx="226" cy="164" r="2.5" fill="#38BDF8" />
-                    <text x="16" y="139" fill="#38BDF8">
-                      GLPI AGENT
-                    </text>
+                    {/* RÓTULOS DE CAMADA */}
+                    <g
+                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                      fontSize="10.5"
+                      fontWeight="600"
+                    >
+                      <polyline
+                        points="348,72 400,46 436,46"
+                        fill="none"
+                        stroke="#10B981"
+                        strokeWidth="1"
+                      />
+                      <circle cx="348" cy="72" r="2.5" fill="#10B981" />
+                      <text x="442" y="49" fill="#10B981">
+                        BITDEFENDER
+                      </text>
 
-                    <polyline
-                      points="384,304 426,282 446,282"
-                      fill="none"
-                      stroke="#FF5A1F"
-                      strokeWidth="1"
-                    />
-                    <circle cx="384" cy="304" r="2.5" fill="#FF5A1F" />
-                    <text x="452" y="285" fill="#FF8B66">
-                      BACKBLAZE
-                    </text>
-                  </g>
-                </svg>
+                      <polyline
+                        points="226,164 156,136 122,136"
+                        fill="none"
+                        stroke="#38BDF8"
+                        strokeWidth="1"
+                      />
+                      <circle cx="226" cy="164" r="2.5" fill="#38BDF8" />
+                      <text x="16" y="139" fill="#38BDF8">
+                        GLPI AGENT
+                      </text>
+
+                      <polyline
+                        points="384,304 426,282 446,282"
+                        fill="none"
+                        stroke="#FF5A1F"
+                        strokeWidth="1"
+                      />
+                      <circle cx="384" cy="304" r="2.5" fill="#FF5A1F" />
+                      <text x="452" y="285" fill="#FF8B66">
+                        BACKBLAZE
+                      </text>
+                    </g>
+                  </svg>
+                </div>
               </div>
             </div>
           </div>
@@ -508,7 +515,7 @@ export function HomeTab({
             return (
               <article
                 key={srv.title}
-                className={`home-reveal squircle-card ${srv.span} p-6 flex flex-col justify-between gap-4 transition-colors hover:border-[var(--accent)]`}
+                className={`home-reveal squircle-card interactive-card ${srv.span} p-6 flex flex-col justify-between gap-4`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[10px] font-mono uppercase tracking-widest theme-text-muted">

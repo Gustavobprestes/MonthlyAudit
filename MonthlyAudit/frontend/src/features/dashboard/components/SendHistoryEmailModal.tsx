@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Mail, Send, X } from "lucide-react";
 import { apiFetch } from "../../../lib/api";
+import { modalBackdropVariants, modalPanelVariants } from "../../../lib/motion";
 import type { HistoryRecord } from "../../../types/audit";
 
 interface SendHistoryEmailModalProps {
@@ -19,6 +20,7 @@ export function SendHistoryEmailModal({
   const [ccRecipients, setCcRecipients] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [includeSignatureCard, setIncludeSignatureCard] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,6 +28,7 @@ export function SendHistoryEmailModal({
     if (!record) return;
     setRecipients("");
     setCcRecipients("");
+    setIncludeSignatureCard(true);
     setSubject(
       `Relatório Mensal de Auditoria TI — ${record.client_name} (${record.reference_month})`
     );
@@ -34,6 +37,15 @@ export function SendHistoryEmailModal({
     );
     setError(null);
   }, [record]);
+
+  useEffect(() => {
+    if (!record) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !sending) onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [record, sending, onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +63,7 @@ export function SendHistoryEmailModal({
             cc_recipients: ccRecipients.trim() || null,
             subject: subject.trim(),
             body: body.trim(),
+            include_signature_card: includeSignatureCard,
           }),
         }
       );
@@ -67,17 +80,24 @@ export function SendHistoryEmailModal({
     <AnimatePresence>
       {record && (
         <motion.div
+          role="dialog"
+          aria-modal="true"
           data-lenis-prevent
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          variants={modalBackdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !sending) onClose();
+          }}
           className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <motion.div
             data-lenis-prevent
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            variants={modalPanelVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             style={{
               backgroundColor: "var(--bg-surface-strong)",
               borderColor: "var(--border-subtle)",
@@ -97,6 +117,7 @@ export function SendHistoryEmailModal({
               <button
                 type="button"
                 onClick={onClose}
+                disabled={sending}
                 className="h-9 w-9 flex items-center justify-center rounded-xl theme-nav-inactive cursor-pointer"
                 aria-label="Fechar"
               >
@@ -147,18 +168,36 @@ export function SendHistoryEmailModal({
                   required
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
-                  className="w-full theme-input !h-auto p-3 text-xs leading-relaxed overflow-y-auto overscroll-contain"
+                  className="w-full theme-input p-3 text-xs leading-relaxed"
                 />
               </div>
 
+              <label className="inline-flex items-center gap-2.5 text-xs font-medium cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeSignatureCard}
+                  onChange={(e) => setIncludeSignatureCard(e.target.checked)}
+                  className="w-4 h-4 accent-[var(--accent)] rounded cursor-pointer"
+                />
+                <span>Incluir cartão de assinatura salvo no corpo do e-mail</span>
+              </label>
+
               {error && (
-                <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-400">
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-400"
+                >
                   {error}
                 </div>
               )}
 
               <div className="flex justify-end gap-2.5 pt-2">
-                <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={sending}
+                  className="ui-btn ui-btn-secondary"
+                >
                   Cancelar
                 </button>
                 <button type="submit" disabled={sending} className="ui-btn theme-accent-bg">

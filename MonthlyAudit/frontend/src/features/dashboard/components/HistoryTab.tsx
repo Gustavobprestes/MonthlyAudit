@@ -6,6 +6,7 @@ import {
   CryptographicAuditSeal,
   EmptyHistoryVaultIllustration,
 } from "../../../components/SoftlanSystemIcons";
+import { pageTransitionVariants } from "../../../lib/motion";
 import { normalizeSearch } from "../constants";
 import { SendHistoryEmailModal } from "./SendHistoryEmailModal";
 import type { HistoryRecord } from "../../../types/audit";
@@ -47,10 +48,11 @@ export function HistoryTab({
     <>
       <motion.section
         key="tab-history"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -12 }}
-        className="squircle-card p-6 space-y-5 w-full"
+        variants={pageTransitionVariants}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+        className="squircle-card p-5 sm:p-6 space-y-5 w-full"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -60,19 +62,19 @@ export function HistoryTab({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial">
               <Search className="w-4 h-4 theme-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
                 placeholder="Pesquisar cliente, hash ou autor..."
-                className="ui-control !pl-10 w-64 sm:w-72"
+                className="ui-control !pl-10 w-full sm:w-72"
               />
             </div>
 
-            <div className="w-52">
+            <div className="w-full sm:w-52">
               {historyMonthFilter ? (
                 <MonthYearPicker value={historyMonthFilter} onChange={setHistoryMonthFilter} />
               ) : (
@@ -110,13 +112,13 @@ export function HistoryTab({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-current/10">
+          <div className="space-y-3">
             {filteredHistory.map((item) => (
               <div
                 key={item.id}
-                className="scroll-card py-4 flex flex-wrap items-center justify-between gap-4"
+                className="scroll-card interactive-card p-4 rounded-2xl theme-pill flex flex-wrap items-center justify-between gap-4"
               >
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <div className="text-sm font-bold">{item.client_name}</div>
                   <div className="text-xs theme-text-muted font-mono tabular-nums-strict">
                     Competência: {item.reference_month} • Modelo: {item.template_name}

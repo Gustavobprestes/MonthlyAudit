@@ -1,52 +1,100 @@
 import base64
+import calendar
 import logging
 from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
+
 import httpx
+
 from app.core.config import settings
 
 logger = logging.getLogger("softlan.bitdefender")
+TZ_BR = ZoneInfo("America/Sao_Paulo")
 
 
-def _format_bd_date(raw_date: Any) -> str:
-    """Converte timestamps Unix (segundos/ms) ou strings ISO do GravityZone para DD/MM/YYYY."""
+def _parse_bd_datetime(raw_date: Any) -> datetime | None:
+    """Converte timestamps Unix (s/ms) ou strings ISO/BR do GravityZone para datetime (America/Sao_Paulo)."""
     if raw_date is None or raw_date == "" or raw_date == 0:
-        return "Não informada"
+        return None
 
     if isinstance(raw_date, (int, float)):
         ts = float(raw_date)
         if ts > 1e11:
             ts = ts / 1000.0
         if ts > 0:
-            return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%d/%m/%Y")
-        return "Não informada"
+            return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(TZ_BR)
+        return None
 
     text = str(raw_date).strip()
     if not text or text.lower() in ("null", "none", "n/a", "unlimited"):
-        return "Perpétua / Sem expiração" if text.lower() == "unlimited" else "Não informada"
+        return None
 
     if text.isdigit():
         ts = float(text)
         if ts > 1e11:
             ts = ts / 1000.0
         if ts > 0:
-            return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%d/%m/%Y")
+            return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(TZ_BR)
+        return None
 
-    for fmt in (
-        "%Y-%m-%dT%H:%M:%S.%fZ",
-        "%Y-%m-%dT%H:%M:%SZ",
-        "%Y-%m-%dT%H:%M:%S",
-        "%Y-%m-%d %H:%M:%S",
-        "%Y-%m-%d",
-        "%d/%m/%Y",
+    # Tenta ISO 8601 completo (incluindo Z ou offset)
+    try:
+        iso_dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if iso_dt.tzinfo is None:
+            return iso_dt.replace(tzinfo=TZ_BR)
+        return iso_dt.astimezone(TZ_BR)
+    except ValueError:
+        pass
+
+    for fmt, slice_len, is_utc in (
+        ("%Y-%m-%dT%H:%M:%S.%fZ", 24, True),
+        ("%Y-%m-%dT%H:%M:%SZ", 20, True),
+        ("%Y-%m-%dT%H:%M:%S", 19, False),
+        ("%Y-%m-%d %H:%M:%S", 19, False),
+        ("%Y-%m-%d", 10, False),
+        ("%d/%m/%Y", 10, False),
     ):
         try:
-            slice_len = 24 if "%f" in fmt else (19 if "%H" in fmt else 10)
             dt = datetime.strptime(text[:slice_len], fmt)
-            return dt.strftime("%d/%m/%Y")
+            if is_utc:
+                return dt.replace(tzinfo=timezone.utc).astimezone(TZ_BR)
+            return dt.replace(tzinfo=TZ_BR)
         except ValueError:
             continue
 
+    return None
+
+
+def _month_date_bounds(reference_month: str | None) -> tuple[datetime | None, datetime | None]:
+    """Retorna (inicio, fim) em America/Sao_Paulo para a competência YYYY-MM."""
+    if not reference_month or "-" not in reference_month:
+        return None, None
+    try:
+        year, month = map(int, reference_month.split("-")[:2])
+        last_day = calendar.monthrange(year, month)[1]
+        start_dt = datetime(year, month, 1, 0, 0, 0, tzinfo=TZ_BR)
+        end_dt = datetime(year, month, last_day, 23, 59, 59, tzinfo=TZ_BR)
+        return start_dt, end_dt
+    except ValueError:
+        return None, None
+
+
+def _format_bd_date(raw_date: Any) -> str:
+    """Formata datas do GravityZone para DD/MM/YYYY."""
+    if raw_date is None or raw_date == "" or raw_date == 0:
+        return "Não informada"
+
+    text = str(raw_date).strip()
+    if text.lower() == "unlimited":
+        return "Perpétua / Sem expiração"
+
+    dt = _parse_bd_datetime(raw_date)
+    if dt:
+        return dt.strftime("%d/%m/%Y")
+
+    if not text or text.lower() in ("null", "none", "n/a"):
+        return "Não informada"
     return text[:10]
 
 
@@ -273,11 +321,14 @@ class BitdefenderService:
             "product_name": product_name,
         }
 
-    async def collect_security_audit(self, company_id: str | None) -> dict[str, Any]:
-        """Coleta endpoints gerenciados, IDs, bloqueios/quarentena por máquina e status de mitigação."""
+    async def collect_security_audit(
+        self, company_id: str | None, reference_month: str | None = None
+    ) -> dict[str, Any]:
+        """Coleta endpoints gerenciados e bloqueios/quarentena estritamente dentro da competência YYYY-MM."""
         if not self.api_key or not company_id:
             return {}
 
+        start_dt, end_dt = _month_date_bounds(reference_month)
         all_endpoints: list[dict[str, Any]] = []
         page = 1
 
@@ -319,28 +370,45 @@ class BitdefenderService:
                 )
                 all_endpoints = inv_res.get("items", []) if isinstance(inv_res, dict) else []
 
-            # Coleta itens em quarentena e bloqueios por endpoint
+            # Coleta itens em quarentena com paginação (até 5 páginas)
             quarantine_items: list[dict[str, Any]] = []
-            quarantine_count = 0
             for q_endpoint in ("quarantine/computers", "quarantine"):
                 try:
-                    q_res = await self._rpc(
-                        q_endpoint,
-                        "getQuarantineItemsList",
-                        {"companyId": company_id, "page": 1, "perPage": 100},
-                    )
-                    if isinstance(q_res, dict):
-                        quarantine_items = q_res.get("items", []) or []
-                        quarantine_count = int(q_res.get("total", len(quarantine_items)))
+                    q_page = 1
+                    fetched_any = False
+                    while q_page <= 5:
+                        q_res = await self._rpc(
+                            q_endpoint,
+                            "getQuarantineItemsList",
+                            {"companyId": company_id, "page": q_page, "perPage": 100},
+                        )
+                        if not isinstance(q_res, dict):
+                            break
+                        fetched_any = True
+                        page_items = q_res.get("items", []) or []
+                        quarantine_items.extend(page_items)
+                        q_pages = int(q_res.get("pagesCount", 1))
+                        if q_page >= q_pages or not page_items:
+                            break
+                        q_page += 1
+                    if fetched_any:
                         break
                 except Exception:
                     continue
 
-            # Indexa bloqueios/quarentena por endpointId e endpointName + lista detalhada de eventos
+            # Filtra eventos estritamente pela competência selecionada (YYYY-MM)
             blocks_by_id: dict[str, list[str]] = {}
             blocks_by_name: dict[str, list[str]] = {}
-            threat_events: list[dict[str, str]] = []
+            dated_events: list[tuple[datetime | None, dict[str, str]]] = []
+
             for qi in quarantine_items:
+                raw_date = qi.get("quarantinedOn") or qi.get("detectionDate") or qi.get("date")
+                event_dt = _parse_bd_datetime(raw_date)
+
+                if start_dt and end_dt:
+                    if event_dt is None or not (start_dt <= event_dt <= end_dt):
+                        continue
+
                 ep_id = str(qi.get("endpointId") or qi.get("computerId") or "").strip()
                 ep_nm = str(qi.get("endpointName") or qi.get("computerName") or "Estação").strip()
                 ep_ip = str(qi.get("endpointIp") or qi.get("ipAddress") or "-").strip()
@@ -349,31 +417,39 @@ class BitdefenderService:
                     qi.get("fileName") or qi.get("filePath") or qi.get("origin") or "-"
                 ).strip()
                 action = str(qi.get("actionTaken") or "Quarentena / Bloqueado").strip()
-                detected_at = _format_bd_date(
-                    qi.get("quarantinedOn") or qi.get("detectionDate") or qi.get("date")
-                )
+                detected_at = event_dt.strftime("%d/%m/%Y") if event_dt else _format_bd_date(raw_date)
 
                 if ep_id:
                     blocks_by_id.setdefault(ep_id, []).append(threat)
                 if ep_nm:
                     blocks_by_name.setdefault(ep_nm.lower(), []).append(threat)
 
-                threat_events.append(
-                    {
-                        "endpoint": ep_nm,
-                        "ip": ep_ip,
-                        "threat": threat,
-                        "target": file_path[:90],
-                        "action": action,
-                        "date": detected_at,
-                    }
+                dated_events.append(
+                    (
+                        event_dt,
+                        {
+                            "endpoint": ep_nm,
+                            "ip": ep_ip,
+                            "threat": threat,
+                            "target": file_path[:90],
+                            "action": action,
+                            "date": detected_at,
+                        },
+                    )
                 )
+
+            # Ordena eventos do período do mais recente para o mais antigo
+            dated_events.sort(
+                key=lambda pair: pair[0] or datetime.min.replace(tzinfo=TZ_BR),
+                reverse=True,
+            )
+            threat_events = [ev for _, ev in dated_events]
+            quarantine_count = len(threat_events)
 
             total_endpoints = len(all_endpoints)
             managed_count = 0
             clean_count = 0
             infected_or_issue = 0
-            total_blocked_events = quarantine_count
             endpoint_rows: list[dict[str, Any]] = []
 
             for ep in all_endpoints:
@@ -391,10 +467,10 @@ class BitdefenderService:
                     bool(malware.get("infected")) if isinstance(malware, dict) else False
                 )
 
-                # Quantidade de bloqueios/ameaças interceptadas neste endpoint
+                # Quantidade de bloqueios estritamente na competência selecionada
                 ep_threats = blocks_by_id.get(ep_id, []) or blocks_by_name.get(ep_name.lower(), [])
                 blocked_count = len(ep_threats)
-                if isinstance(malware, dict):
+                if not (start_dt and end_dt) and isinstance(malware, dict):
                     blocked_count = max(
                         blocked_count,
                         int(malware.get("blockedItems") or malware.get("quarantinedItems") or 0),
@@ -436,9 +512,10 @@ class BitdefenderService:
                 )
 
             endpoint_rows.sort(key=lambda x: x["name"].lower())
-            total_blocked_events = max(
-                quarantine_count,
-                sum(int(r["blocked_count"]) for r in endpoint_rows),
+            total_blocked_events = (
+                quarantine_count
+                if (start_dt and end_dt)
+                else max(quarantine_count, sum(int(r["blocked_count"]) for r in endpoint_rows))
             )
 
             health_score = (

@@ -44,8 +44,10 @@ class ReportTemplateCreate(BaseModel):
     show_glpi_tickets: bool = True
     show_glpi_inventory: bool = True
     show_provimento_cnj: bool = True
+    show_plantao_obito: bool = True
     show_bitdefender: bool = True
     show_backups: bool = True
+    letterhead_id: int | None = None
     default_executive_summary: str = ""
 
 
@@ -61,6 +63,7 @@ class EditableAuditPayload(BaseModel):
     client_name: str
     reference_month: str = Field(..., pattern=r"^\d{4}-\d{2}$")
     template_name: str = "Padrão Completo Softlan TI"
+    letterhead_id: int | None = None
     show_glpi_tickets: bool = True
     show_glpi_inventory: bool = True
     show_provimento_cnj: bool = True
@@ -83,6 +86,8 @@ class SignatureCardUpdate(BaseModel):
 class ScheduledEmailJobCreate(BaseModel):
     client_mapping_id: int
     template_id: int | None = None
+    letterhead_id: int | None = None
+    history_report_id: int | None = None
     recipients: str = Field(..., min_length=5)
     cc_recipients: str | None = None
     subject: str = Field(..., min_length=3, max_length=255)
@@ -93,12 +98,13 @@ class ScheduledEmailJobCreate(BaseModel):
     month_offset: Literal[-1, 0] = -1
     is_active: bool = True
     include_signature_card: bool = True
-    history_report_id: int | None = None
 
 
 class ScheduledEmailJobUpdate(BaseModel):
     client_mapping_id: int | None = None
     template_id: int | None = None
+    letterhead_id: int | None = None
+    history_report_id: int | None = None
     recipients: str | None = None
     cc_recipients: str | None = None
     subject: str | None = None
@@ -109,13 +115,15 @@ class ScheduledEmailJobUpdate(BaseModel):
     month_offset: Literal[-1, 0] | None = None
     is_active: bool | None = None
     include_signature_card: bool | None = None
-    history_report_id: int | None = None
+
 
 class ScheduledEmailJobOut(BaseModel):
     id: int
     owner_email: str
     client_mapping_id: int
     template_id: int | None
+    letterhead_id: int | None = None
+    history_report_id: int | None = None
     recipients: str
     cc_recipients: str | None
     subject: str
@@ -130,7 +138,6 @@ class ScheduledEmailJobOut(BaseModel):
     last_status: str | None = None
     last_error: str | None = None
     created_at: datetime | None = None
-    history_report_id: int | None = None
 
     class Config:
         from_attributes = True
@@ -142,3 +149,12 @@ class SendHistoryEmailRequest(BaseModel):
     subject: str = Field(..., min_length=3, max_length=255)
     body: str = Field(..., min_length=3)
     include_signature_card: bool = True
+
+
+class PdfLetterheadCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=150)
+    image_data: str = Field(..., min_length=30)
+    margin_top_mm: int = Field(34, ge=10, le=80)
+    margin_bottom_mm: int = Field(24, ge=10, le=60)
+    hide_default_header: bool = True
+    hide_default_footer: bool = True

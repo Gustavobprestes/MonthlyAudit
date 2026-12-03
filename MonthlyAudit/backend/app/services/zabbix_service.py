@@ -1,11 +1,15 @@
 import calendar
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
+
 import httpx
+
 from app.core.config import settings
 
 logger = logging.getLogger("softlan.zabbix")
+TZ_BR = ZoneInfo("America/Sao_Paulo")
 
 
 def _normalize_zabbix_url(raw_url: str) -> str:
@@ -18,8 +22,8 @@ def _normalize_zabbix_url(raw_url: str) -> str:
 
 
 def _month_epoch_bounds(reference_month: str | None) -> tuple[int, int]:
-    """Retorna (time_from, time_till) em Unix timestamp UTC para a competência YYYY-MM."""
-    now = datetime.now(timezone.utc)
+    """Retorna (time_from, time_till) em Unix timestamp para a competência YYYY-MM (America/Sao_Paulo)."""
+    now = datetime.now(TZ_BR)
     if not reference_month or "-" not in reference_month:
         start_dt = now - timedelta(days=30)
         return int(start_dt.timestamp()), int(now.timestamp())
@@ -27,8 +31,8 @@ def _month_epoch_bounds(reference_month: str | None) -> tuple[int, int]:
     try:
         year, month = map(int, reference_month.split("-")[:2])
         last_day = calendar.monthrange(year, month)[1]
-        start_dt = datetime(year, month, 1, 0, 0, 0, tzinfo=timezone.utc)
-        end_dt = datetime(year, month, last_day, 23, 59, 59, tzinfo=timezone.utc)
+        start_dt = datetime(year, month, 1, 0, 0, 0, tzinfo=TZ_BR)
+        end_dt = datetime(year, month, last_day, 23, 59, 59, tzinfo=TZ_BR)
         if end_dt > now:
             end_dt = now
         return int(start_dt.timestamp()), int(end_dt.timestamp())
@@ -98,7 +102,6 @@ class ZabbixService:
 
             if "error" in data:
                 err_data = str(data["error"].get("data", ""))
-                # Se o token estático falhou e existem credenciais de usuário no .env, tenta user.login
                 if "Session terminated" in err_data and self.zbx_user and self.zbx_password:
                     new_token = await self._login_with_credentials(client)
                     if new_token:
@@ -110,7 +113,7 @@ class ZabbixService:
                             return data_retry["result"]
 
                 logger.error(
-                    "Falha na API Zabbix (%s): %s — Verifique se ZABBIX_API_TOKEN no .env é um API Token válido gerado em Users -> API tokens no Zabbix.",
+                    "Falha na API Zabbix (%s): %s — Verifique se ZABBIX_API_TOKEN no .env é um API Token válido.",
                     method,
                     data["error"],
                 )
@@ -184,7 +187,7 @@ class ZabbixService:
     async def collect_backup_audit(
         self, host_slug: str | None, reference_month: str | None = None
     ) -> dict[str, Any]:
-        """Coleta rotinas de backup (1=Funcional, 0=Com Falha), SLA mensal, timeline diária e espaço em disco."""
+        """Coleta rotinas de backup (1=Funcional, 0=Com Falha), SLA mensal, timeline diária e espaço em disco na competência."""
         if not host_slug or not self.api_url:
             return {}
 
@@ -227,6 +230,7 @@ class ZabbixService:
                 item_name = str(item.get("name", "")).strip()
                 last_clock = int(item.get("lastclock", 0))
                 last_val_raw = str(item.get("lastvalue", "")).strip()
+                val_type = int(item.get("value_type", 3))
 
                 if key_.startswith("disk.space.status["):
                     continue
@@ -238,8 +242,30 @@ class ZabbixService:
                 ):
                     if last_clock == 0:
                         continue
+
+                    disk_val_raw = last_val_raw
+                    if reference_month and last_clock > time_till:
+                        try:
+                            disk_hist = await self._rpc(
+                                "history.get",
+                                {
+                                    "output": ["clock", "value"],
+                                    "history": val_type,
+                                    "itemids": [item["itemid"]],
+                                    "time_from": time_from,
+                                    "time_till": time_till,
+                                    "sortfield": "clock",
+                                    "sortorder": "DESC",
+                                    "limit": 1,
+                                },
+                            )
+                            if disk_hist:
+                                disk_val_raw = str(disk_hist[0].get("value", disk_val_raw)).strip()
+                        except Exception:
+                            pass
+
                     try:
-                        pct = round(float(last_val_raw), 1)
+                        pct = round(float(disk_val_raw), 1)
                         severity_label = (
                             "Crítico"
                             if pct >= 95
@@ -259,20 +285,16 @@ class ZabbixService:
                 if not key_.startswith("backup.item[") and last_clock == 0:
                     continue
 
-                last_dt = (
-                    datetime.fromtimestamp(last_clock, tz=timezone.utc).strftime("%d/%m/%Y %H:%M")
-                    if last_clock > 0
-                    else "Sem coleta"
-                )
+                def _parse_ok(raw: str) -> bool:
+                    try:
+                        return float(raw) >= 1.0
+                    except ValueError:
+                        return raw.lower() in ("1", "ok", "sucesso", "operante", "funcional")
 
-                # No b2_client.py: 1 = Funcional (sucesso no dia), 0 = Com Falha
-                try:
-                    num_val = float(last_val_raw)
-                    is_ok = num_val >= 1.0
-                except ValueError:
-                    is_ok = last_val_raw.lower() in ("1", "ok", "sucesso", "operante", "funcional")
-
-                sla_percent = 100.0 if is_ok else 0.0
+                is_ok = False
+                status_label = "Sem Dados"
+                last_dt = "Sem coleta no período"
+                sla_percent = 0.0
                 total_checks = 0
                 ok_checks = 0
                 daily_timeline: list[dict[str, Any]] = []
@@ -282,7 +304,7 @@ class ZabbixService:
                         "history.get",
                         {
                             "output": ["clock", "value"],
-                            "history": int(item.get("value_type", 3)),
+                            "history": val_type,
                             "itemids": [item["itemid"]],
                             "time_from": time_from,
                             "time_till": time_till,
@@ -296,13 +318,18 @@ class ZabbixService:
                         for h in history:
                             clk = int(h.get("clock", 0))
                             val_str = str(h.get("value", "0")).strip()
-                            try:
-                                day_ok = float(val_str) >= 1.0
-                            except ValueError:
-                                day_ok = val_str in ("1", "OK", "ok")
-
-                            day_key = datetime.fromtimestamp(clk, tz=timezone.utc).strftime("%d/%m")
+                            day_ok = _parse_ok(val_str)
+                            day_key = datetime.fromtimestamp(clk, tz=TZ_BR).strftime("%d/%m")
                             by_day[day_key] = by_day.get(day_key, False) or day_ok
+
+                        last_h = history[-1]
+                        last_h_clk = int(last_h.get("clock", 0))
+                        last_h_val = str(last_h.get("value", "0")).strip()
+                        is_ok = _parse_ok(last_h_val)
+                        status_label = "Funcional" if is_ok else "Com Falha"
+                        last_dt = datetime.fromtimestamp(last_h_clk, tz=TZ_BR).strftime(
+                            "%d/%m/%Y %H:%M"
+                        )
 
                         total_checks = len(by_day)
                         ok_checks = sum(1 for v in by_day.values() if v)
@@ -314,6 +341,13 @@ class ZabbixService:
                         daily_timeline = [
                             {"date": d, "ok": ok} for d, ok in list(by_day.items())[-14:]
                         ]
+                    elif time_from <= last_clock <= time_till:
+                        is_ok = _parse_ok(last_val_raw)
+                        status_label = "Funcional" if is_ok else "Com Falha"
+                        last_dt = datetime.fromtimestamp(last_clock, tz=TZ_BR).strftime(
+                            "%d/%m/%Y %H:%M"
+                        )
+                        sla_percent = 100.0 if is_ok else 0.0
                 except Exception as hist_exc:
                     logger.warning("Falha ao consultar history.get (%s): %s", key_, hist_exc)
 
@@ -321,7 +355,7 @@ class ZabbixService:
                     {
                         "key": key_,
                         "channel": item_name,
-                        "status": "Funcional" if is_ok else "Com Falha",
+                        "status": status_label,
                         "is_healthy": is_ok,
                         "sla_30d_percent": sla_percent,
                         "ok_days": ok_checks,

@@ -39,9 +39,23 @@ export interface ReportTemplate {
   show_glpi_tickets: boolean;
   show_glpi_inventory: boolean;
   show_provimento_cnj: boolean;
+  show_plantao_obito?: boolean;
   show_bitdefender: boolean;
   show_backups: boolean;
+  letterhead_id?: number | null;
   default_executive_summary: string;
+}
+
+export interface PdfLetterhead {
+  id: number;
+  name: string;
+  image_data: string;
+  margin_top_mm: number;
+  margin_bottom_mm: number;
+  hide_default_header: boolean;
+  hide_default_footer: boolean;
+  created_by: string;
+  created_at: string;
 }
 
 export interface PlantaoObitoItem {
@@ -74,6 +88,7 @@ export interface AuditPayload {
   client_name: string;
   reference_month: string;
   template_name: string;
+  letterhead_id?: number | null;
   show_glpi_tickets: boolean;
   show_glpi_inventory: boolean;
   show_provimento_cnj: boolean;
@@ -111,7 +126,13 @@ export interface AuditPayload {
     ticket_id: number | null;
     project_title: string;
     progress_percent: number;
-    tasks: { id: number; title: string; completed: boolean; date: string }[];
+    tasks: {
+      id: number;
+      title: string;
+      completed: boolean;
+      date: string;
+      completed_date?: string;
+    }[];
   } | null;
   plantao_obito: PlantaoObitoItem[];
   bitdefender_summary: {
@@ -183,6 +204,7 @@ export interface ScheduledEmailJob {
   owner_email: string;
   client_mapping_id: number;
   template_id: number | null;
+  letterhead_id?: number | null;
   recipients: string;
   cc_recipients: string | null;
   subject: string;
@@ -198,4 +220,3 @@ export interface ScheduledEmailJob {
   created_at: string | null;
   history_report_id?: number | null;
 }
-

@@ -2,10 +2,9 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Link2, Shield, HardDrive, Ticket, Save } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { modalBackdropVariants, modalPanelVariants } from "../lib/motion";
 import { AnimatedSelect } from "./AnimatedSelect";
 import type { ClientMapping } from "../types/audit";
-
-const MODAL_EASE = [0.16, 1, 0.3, 1] as const;
 
 interface DiscoveryData {
   glpi_entities: { id: number; name: string; completename: string }[];
@@ -133,24 +132,26 @@ export function ClientMappingModal({
         <motion.div
           role="dialog"
           aria-modal="true"
+          data-lenis-prevent
           aria-label={
             editingClient
               ? `Editar vínculo ${editingClient.display_name}`
               : "Integrar fontes de auditoria"
           }
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          variants={modalBackdropVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
           onClick={(e) => {
             if (e.target === e.currentTarget && !saving) onClose();
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 16 }}
-            transition={{ duration: 0.28, ease: MODAL_EASE }}
+            variants={modalPanelVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             className="squircle-card max-w-2xl w-full p-6 sm:p-7 relative overflow-visible"
           >
             <button

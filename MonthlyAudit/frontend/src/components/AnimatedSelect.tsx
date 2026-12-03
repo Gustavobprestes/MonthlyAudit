@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, Search, Check } from "lucide-react";
-
-const DROPDOWN_EASE = [0.16, 1, 0.3, 1] as const;
+import { inputPopoverVariants, SOFTLAN_EASE } from "../lib/motion";
 
 export interface SelectOption {
   value: string;
@@ -85,7 +84,7 @@ export function AnimatedSelect({
         </span>
         <motion.span
           animate={{ rotate: open ? 180 : 0 }}
-          transition={{ duration: 0.22, ease: DROPDOWN_EASE }}
+          transition={{ duration: 0.2, ease: SOFTLAN_EASE }}
           className="theme-text-muted shrink-0"
         >
           <ChevronDown className="w-4 h-4" />
@@ -96,15 +95,15 @@ export function AnimatedSelect({
         {open && (
           <motion.div
             role="listbox"
-            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 6, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: DROPDOWN_EASE }}
+            variants={inputPopoverVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             style={{
               backgroundColor: "var(--bg-surface-strong)",
               borderColor: "var(--border-subtle)",
             }}
-            className="absolute left-0 right-0 z-50 mt-1 rounded-2xl border shadow-2xl overflow-hidden"
+            className="absolute left-0 right-0 z-50 rounded-2xl border shadow-2xl overflow-hidden"
           >
             {searchable && (
               <div

@@ -6,6 +6,7 @@ import { SchedulesTab } from "../features/dashboard/components/SchedulesTab";
 import { MonthYearPicker } from "../components/MonthYearPicker";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  AlertTriangle,
   FileDown,
   Plus,
   RefreshCw,
@@ -30,11 +31,14 @@ import {
   Mail,
   Home,
   Check,
+  Trash2,
+  X,
 } from "lucide-react";
 import { HeroShaderCanvas } from "../components/HeroShaderCanvas";
 import { SoftlanBrand } from "../components/SoftlanBrand";
 import { AnimatedSelect } from "../components/AnimatedSelect";
 import { ClientMappingModal } from "../components/ClientMappingModal";
+import { ToastStack, type ToastItem, type ToastTone } from "../components/ToastStack";
 import {
   SuperellipseTile,
   IconGlpiService,
@@ -51,12 +55,20 @@ import { THEMES, isServerAsset, normalizeSearch } from "../features/dashboard/co
 import { HistoryTab } from "../features/dashboard/components/HistoryTab";
 import { AdminTab } from "../features/dashboard/components/AdminTab";
 import { apiFetch, apiDownloadPdf } from "../lib/api";
+import {
+  inputPopoverVariants,
+  modalBackdropVariants,
+  modalPanelVariants,
+  pageTransitionVariants,
+  SOFTLAN_SPRING,
+} from "../lib/motion";
 import type {
   AppTheme,
   AuditPayload,
   ClientMapping,
   HistoryRecord,
   ManagedUser,
+  PdfLetterhead,
   ReportTemplate,
   UserProfile,
 } from "../types/audit";
@@ -69,6 +81,32 @@ interface DashboardPageProps {
 }
 
 type GlassyNavKey = "home" | "audit" | "schedules" | "admin" | "account";
+
+type ExtendedReportTemplate = ReportTemplate & {
+  show_plantao_obito?: boolean;
+  letterhead_id?: number | null;
+};
+
+interface ConfirmDialogState {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  onConfirm: () => Promise<void>;
+}
+
+function formatTaskDayMonth(rawDate?: string): string {
+  if (!rawDate) return "";
+  const clean = rawDate.trim();
+  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}`;
+  }
+  const brMatch = clean.match(/^(\d{2})\/(\d{2})(?:\/\d{4})?/);
+  if (brMatch) {
+    return `${brMatch[1]}/${brMatch[2]}`;
+  }
+  return "";
+}
 
 export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const isAdmin = user.role === "admin";
@@ -91,11 +129,13 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const mainContentRef = useRef<HTMLElement>(null);
 
   const [clients, setClients] = useState<ClientMapping[]>([]);
-  const [templates, setTemplates] = useState<ReportTemplate[]>([]);
+  const [templates, setTemplates] = useState<ExtendedReportTemplate[]>([]);
+  const [letterheads, setLetterheads] = useState<PdfLetterhead[]>([]);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
 
   const [selectedClientId, setSelectedClientId] = useState<string>("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [referenceMonth, setReferenceMonth] = useState<string>(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -112,14 +152,30 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientMapping | null>(null);
   const [newTplName, setNewTplName] = useState("");
-  const [toast, setToast] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const auditSessionKey = auditData
+    ? `${auditData.client_mapping_id}-${auditData.reference_month}`
+    : "";
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("softlan_theme", theme);
   }, [theme]);
 
-  // Orquestração de animações de scroll GPU-only via GSAP ScrollTrigger (sincronizada via rAF)
+  useEffect(() => {
+    if (!confirmDialog) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !confirmBusy) setConfirmDialog(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [confirmDialog, confirmBusy]);
+
+  // Orquestração de animações de scroll GPU-only via GSAP ScrollTrigger (sem re-disparar ao digitar no parecer)
   useEffect(() => {
     if (!mainContentRef.current) return;
 
@@ -188,7 +244,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       window.cancelAnimationFrame(rafId);
       mm?.revert();
     };
-  }, [tab, auditSubView, auditData, clients.length, history.length]);
+  }, [tab, auditSubView, auditSessionKey, clients.length, history.length, letterheads.length]);
 
   const handleThemeChange = (newTheme: AppTheme) => {
     if (newTheme === theme) return;
@@ -209,9 +265,25 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
-  const notify = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
+  const notify = (message: string, tone: ToastTone = "info") => {
+    const autoTone: ToastTone =
+      tone !== "info"
+        ? tone
+        : /erro|falha|não foi possível|inválid/i.test(message)
+          ? "error"
+          : /sucesso|salvo|enviado|conectad|atualizad|ativad|consolidada|criado|agendado/i.test(
+                message
+              )
+            ? "success"
+            : /atenção|desconectad|pausado|removido|excluíd/i.test(message)
+              ? "warning"
+              : "info";
+
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, tone: autoTone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3800);
   };
 
   useEffect(() => {
@@ -220,25 +292,27 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     if (gmailParam === "connected") {
       setTab("schedules");
       setActiveHeaderNav("schedules");
-      notify("Conta Gmail conectada com sucesso para envios agendados!");
+      notify("Conta Gmail conectada com sucesso para envios agendados!", "success");
       window.history.replaceState({}, "", window.location.pathname);
     } else if (gmailParam === "error") {
       setTab("schedules");
       setActiveHeaderNav("schedules");
-      notify("Não foi possível conectar a conta Gmail. Verifique as credenciais OAuth.");
+      notify("Não foi possível conectar a conta Gmail. Verifique as credenciais OAuth.", "error");
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
 
   const loadInitialData = async () => {
-    const [cList, tList, hList] = await Promise.all([
+    const [cList, tList, hList, lhList] = await Promise.all([
       apiFetch<ClientMapping[]>("/api/v1/clients"),
-      apiFetch<ReportTemplate[]>("/api/v1/templates"),
+      apiFetch<ExtendedReportTemplate[]>("/api/v1/templates"),
       apiFetch<HistoryRecord[]>("/api/v1/audit/history"),
+      apiFetch<PdfLetterhead[]>("/api/v1/letterheads").catch(() => []),
     ]);
     setClients(cList || []);
     setTemplates(tList || []);
     setHistory(hList || []);
+    setLetterheads(lhList || []);
 
     if (isAdmin) {
       const uList = await apiFetch<ManagedUser[]>("/api/v1/admin/users").catch(() => []);
@@ -256,6 +330,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     setTab("audit");
     setActiveHeaderNav("audit");
     setAuditSubView("all");
+    setSelectedTemplateId("");
     setAssetSearch("");
     setAssetStatusFilter("all");
     try {
@@ -263,47 +338,54 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         `/api/v1/audit/collect/${selectedClientId}?month=${referenceMonth}`
       );
       setAuditData(data);
-      notify("Telemetria consolidada com sucesso!");
+      notify("Telemetria consolidada com sucesso!", "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao coletar dados.");
+      notify(err instanceof Error ? err.message : "Erro ao coletar dados.", "error");
     } finally {
       setCollecting(false);
     }
   };
 
-  const handleDeleteHistory = async (item: HistoryRecord) => {
+  const handleDeleteHistory = (item: HistoryRecord) => {
     if (!isAdmin) return;
-    if (
-      !window.confirm(
-        `Excluir definitivamente o relatório "${item.client_name}" (${item.reference_month}) do histórico?`
-      )
-    ) {
-      return;
-    }
-    try {
-      await apiFetch(`/api/v1/audit/history/${item.id}`, { method: "DELETE" });
-      setHistory((prev) => prev.filter((h) => h.id !== item.id));
-      notify("Registro removido do histórico de PDFs.");
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao excluir registro do histórico.");
-    }
+    setConfirmDialog({
+      title: "Excluir Relatório do Histórico",
+      message: `Excluir definitivamente o relatório "${item.client_name}" (${item.reference_month}) do histórico?`,
+      confirmLabel: "Excluir Relatório",
+      onConfirm: async () => {
+        try {
+          await apiFetch(`/api/v1/audit/history/${item.id}`, { method: "DELETE" });
+          setHistory((prev) => prev.filter((h) => h.id !== item.id));
+          notify("Registro removido do histórico de PDFs.", "warning");
+        } catch (err) {
+          notify(
+            err instanceof Error ? err.message : "Erro ao excluir registro do histórico.",
+            "error"
+          );
+        }
+      },
+    });
   };
 
-  const handleDeleteEcosystem = async (client: ClientMapping) => {
-    if (!window.confirm(`Deseja realmente excluir o ecossistema "${client.display_name}"?`)) {
-      return;
-    }
-    try {
-      await apiFetch(`/api/v1/clients/${client.id}`, { method: "DELETE" });
-      setClients((prev) => prev.filter((c) => c.id !== client.id));
-      if (String(client.id) === selectedClientId) {
-        setSelectedClientId("");
-        setAuditData(null);
-      }
-      notify("Ecossistema excluído do banco de dados.");
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao excluir ecossistema.");
-    }
+  const handleDeleteEcosystem = (client: ClientMapping) => {
+    setConfirmDialog({
+      title: "Excluir Ecossistema",
+      message: `Deseja realmente excluir o ecossistema "${client.display_name}" do banco de dados?`,
+      confirmLabel: "Excluir Ecossistema",
+      onConfirm: async () => {
+        try {
+          await apiFetch(`/api/v1/clients/${client.id}`, { method: "DELETE" });
+          setClients((prev) => prev.filter((c) => c.id !== client.id));
+          if (String(client.id) === selectedClientId) {
+            setSelectedClientId("");
+            setAuditData(null);
+          }
+          notify("Ecossistema excluído do banco de dados.", "warning");
+        } catch (err) {
+          notify(err instanceof Error ? err.message : "Erro ao excluir ecossistema.", "error");
+        }
+      },
+    });
   };
 
   const handleRoleToggle = async (targetUser: ManagedUser, newRole: "admin" | "user") => {
@@ -315,76 +397,176 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       setManagedUsers((prev) =>
         prev.map((u) => (u.id === targetUser.id ? { ...u, role: newRole } : u))
       );
-      notify(`Permissão de ${targetUser.name} atualizada para ${newRole.toUpperCase()}.`);
+      notify(`Permissão de ${targetUser.name} atualizada para ${newRole.toUpperCase()}.`, "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao atualizar permissão.");
+      notify(err instanceof Error ? err.message : "Erro ao atualizar permissão.", "error");
     }
   };
 
   const applyTemplate = (tplId: string) => {
+    setSelectedTemplateId(tplId);
+    if (!tplId || !auditData) return;
+
     const tpl = templates.find((t) => String(t.id) === tplId);
-    if (!tpl || !auditData) return;
-    setAuditData({
-      ...auditData,
-      template_name: tpl.name,
-      show_glpi_tickets: tpl.show_glpi_tickets,
-      show_glpi_inventory: tpl.show_glpi_inventory,
-      show_provimento_cnj: tpl.show_provimento_cnj,
-      show_bitdefender: tpl.show_bitdefender,
-      show_backups: tpl.show_backups,
-      executive_summary: tpl.default_executive_summary || auditData.executive_summary,
+    if (!tpl) return;
+
+    setAuditData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        template_name: tpl.name,
+        letterhead_id:
+          tpl.letterhead_id !== undefined ? tpl.letterhead_id : (prev.letterhead_id ?? null),
+        show_glpi_tickets: tpl.show_glpi_tickets,
+        show_glpi_inventory: tpl.show_glpi_inventory,
+        show_provimento_cnj: tpl.show_provimento_cnj,
+        show_plantao_obito:
+          tpl.show_plantao_obito !== undefined ? tpl.show_plantao_obito : prev.show_plantao_obito,
+        show_bitdefender: tpl.show_bitdefender,
+        show_backups: tpl.show_backups,
+        executive_summary:
+          tpl.default_executive_summary !== undefined && tpl.default_executive_summary !== null
+            ? tpl.default_executive_summary
+            : prev.executive_summary,
+      };
     });
-    notify(`Padrão "${tpl.name}" aplicado.`);
+    notify(`Padrão "${tpl.name}" aplicado.`, "info");
   };
 
   const handleSaveTemplate = async () => {
-    if (!auditData || !newTplName.trim() || !isAdmin) return;
+    if (!auditData || !isAdmin) return;
+
+    const trimmedName = newTplName.trim();
+    const activeTpl = selectedTemplateId
+      ? templates.find((t) => String(t.id) === selectedTemplateId)
+      : undefined;
+
+    if (!trimmedName && !activeTpl) {
+      notify("Informe um nome para salvar o novo padrão ou selecione um padrão existente.", "warning");
+      return;
+    }
+
+    const payload = {
+      name: trimmedName || activeTpl!.name,
+      show_glpi_tickets: auditData.show_glpi_tickets,
+      show_glpi_inventory: auditData.show_glpi_inventory,
+      show_provimento_cnj: auditData.show_provimento_cnj,
+      show_plantao_obito: auditData.show_plantao_obito,
+      show_bitdefender: auditData.show_bitdefender,
+      show_backups: auditData.show_backups,
+      letterhead_id: auditData.letterhead_id ?? null,
+      default_executive_summary: auditData.executive_summary,
+    };
+
     try {
-      const saved = await apiFetch<ReportTemplate>("/api/v1/templates", {
-        method: "POST",
-        body: JSON.stringify({
-          name: newTplName.trim(),
-          show_glpi_tickets: auditData.show_glpi_tickets,
-          show_glpi_inventory: auditData.show_glpi_inventory,
-          show_provimento_cnj: auditData.show_provimento_cnj,
-          show_bitdefender: auditData.show_bitdefender,
-          show_backups: auditData.show_backups,
-          default_executive_summary: auditData.executive_summary,
-        }),
-      });
-      setTemplates((prev) => [...prev, saved]);
-      setNewTplName("");
-      notify("Novo padrão de relatório salvo!");
+      if (!trimmedName && activeTpl) {
+        const updated = await apiFetch<ExtendedReportTemplate>(
+          `/api/v1/templates/${activeTpl.id}`,
+          {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          }
+        );
+        setTemplates((prev) => prev.map((t) => (t.id === activeTpl.id ? updated : t)));
+        setAuditData((prev) => (prev ? { ...prev, template_name: updated.name } : prev));
+        notify(`Padrão "${updated.name}" atualizado com timbrado e parecer!`, "success");
+      } else {
+        const saved = await apiFetch<ExtendedReportTemplate>("/api/v1/templates", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        setTemplates((prev) => [...prev, saved]);
+        setSelectedTemplateId(String(saved.id));
+        setAuditData((prev) => (prev ? { ...prev, template_name: saved.name } : prev));
+        setNewTplName("");
+        notify(`Novo padrão "${saved.name}" salvo!`, "success");
+      }
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao salvar padrão.");
+      notify(err instanceof Error ? err.message : "Erro ao salvar padrão.", "error");
     }
   };
 
   const handleUpdateTemplate = async (
     tpl: ReportTemplate,
-    updates: { name: string; default_executive_summary: string }
+    updates: {
+      name: string;
+      default_executive_summary: string;
+      letterhead_id?: number | null;
+    }
   ) => {
     try {
-      const updated = await apiFetch<ReportTemplate>(`/api/v1/templates/${tpl.id}`, {
+      const updated = await apiFetch<ExtendedReportTemplate>(`/api/v1/templates/${tpl.id}`, {
         method: "PUT",
         body: JSON.stringify(updates),
       });
       setTemplates((prev) => prev.map((t) => (t.id === tpl.id ? updated : t)));
-      notify(`Modelo "${updated.name}" atualizado!`);
+      if (selectedTemplateId === String(tpl.id)) {
+        setAuditData((prev) => (prev ? { ...prev, template_name: updated.name } : prev));
+      }
+      notify(`Modelo "${updated.name}" atualizado!`, "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao atualizar modelo.");
+      notify(err instanceof Error ? err.message : "Erro ao atualizar modelo.", "error");
     }
   };
 
   const handleDeleteTemplate = async (tpl: ReportTemplate) => {
-    if (!window.confirm(`Excluir o modelo "${tpl.name}"?`)) return;
+    setConfirmDialog({
+      title: "Excluir Modelo de Relatório",
+      message: `Deseja excluir definitivamente o modelo "${tpl.name}"?`,
+      confirmLabel: "Excluir Modelo",
+      onConfirm: async () => {
+        try {
+          await apiFetch(`/api/v1/templates/${tpl.id}`, { method: "DELETE" });
+          setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
+          if (selectedTemplateId === String(tpl.id)) {
+            setSelectedTemplateId("");
+          }
+          notify("Modelo excluído com sucesso.", "warning");
+        } catch (err) {
+          notify(err instanceof Error ? err.message : "Erro ao excluir modelo.", "error");
+        }
+      },
+    });
+  };
+
+  const handleCreateLetterhead = async (payload: {
+    name: string;
+    image_data: string;
+    margin_top_mm: number;
+    margin_bottom_mm: number;
+    hide_default_header: boolean;
+    hide_default_footer: boolean;
+  }) => {
     try {
-      await apiFetch(`/api/v1/templates/${tpl.id}`, { method: "DELETE" });
-      setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
-      notify("Modelo excluído com sucesso.");
+      const created = await apiFetch<PdfLetterhead>("/api/v1/letterheads", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setLetterheads((prev) => [...prev, created]);
+      notify(`Papel timbrado "${created.name}" salvo!`, "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao excluir modelo.");
+      notify(err instanceof Error ? err.message : "Erro ao salvar papel timbrado.", "error");
     }
+  };
+
+  const handleDeleteLetterhead = async (lh: PdfLetterhead) => {
+    setConfirmDialog({
+      title: "Excluir Papel Timbrado",
+      message: `Deseja excluir o papel timbrado "${lh.name}"?`,
+      confirmLabel: "Excluir Timbrado",
+      onConfirm: async () => {
+        try {
+          await apiFetch(`/api/v1/letterheads/${lh.id}`, { method: "DELETE" });
+          setLetterheads((prev) => prev.filter((item) => item.id !== lh.id));
+          setAuditData((prev) =>
+            prev && prev.letterhead_id === lh.id ? { ...prev, letterhead_id: null } : prev
+          );
+          notify("Papel timbrado excluído.", "warning");
+        } catch (err) {
+          notify(err instanceof Error ? err.message : "Erro ao excluir papel timbrado.", "error");
+        }
+      },
+    });
   };
 
   const handleExportPdf = async () => {
@@ -398,9 +580,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       await apiDownloadPdf("/api/v1/audit/export-pdf", auditData, safeName);
       const updatedHistory = await apiFetch<HistoryRecord[]>("/api/v1/audit/history");
       setHistory(updatedHistory || []);
-      notify("PDF gerado e arquivado no histórico!");
+      notify("PDF gerado e arquivado no histórico!", "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao gerar PDF.");
+      notify(err instanceof Error ? err.message : "Erro ao gerar PDF.", "error");
     } finally {
       setExporting(false);
     }
@@ -508,28 +690,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       <HeroShaderCanvas theme={theme} isLoading={collecting || exporting} />
       <div className="gsap-scroll-progress" aria-hidden="true" />
 
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            role="status"
-            initial={{ opacity: 0, y: -24, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -24, scale: 0.96 }}
-            style={{
-              backgroundColor: "var(--bg-surface-strong)",
-              borderColor: "var(--border-strong)",
-            }}
-            className="fixed top-20 right-5 z-50 px-5 py-3 rounded-2xl border text-xs font-bold shadow-2xl theme-text-primary"
-          >
-            {toast}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ToastStack
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
 
       {/* SIDE NAV: ICON RAIL COMPACTO */}
       <aside
         aria-label="Navegação lateral rápida"
-        className="hidden md:flex shrink-0 relative z-30 pl-3.5 py-4"
+        className="hidden md:flex shrink-0 relative z-40 pl-3.5 py-4"
       >
         <div className="squircle-card w-[68px] h-[calc(100svh-2rem)] sticky top-4 flex flex-col items-center justify-between py-4 px-2">
           <div className="flex flex-col items-center gap-2.5 w-full">
@@ -590,6 +759,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   initial={{ opacity: 0, x: -8, scale: 0.96 }}
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -8, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
                   style={{
                     backgroundColor: "var(--bg-surface-strong)",
                     borderColor: "var(--border-subtle)",
@@ -632,11 +802,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       <div className="flex-1 min-w-0 flex flex-col justify-between relative z-10 min-h-[100svh]">
         <div className="w-full">
           {/* TOP BAR: MARCA À ESQUERDA + GLASSY NAVIGATION TAB NO CANTO SUPERIOR DIREITO */}
-          <header className="sticky top-0 z-30 w-full px-[var(--gutter-inline)] pt-4 pb-1 flex flex-wrap items-center justify-between gap-4">
+          <header className="sticky top-0 z-40 w-full px-[var(--gutter-inline)] pt-4 pb-1 flex flex-wrap items-center justify-between gap-4">
             <button
               type="button"
               onClick={() => navigateTo("home", "home")}
-              className="squircle-card px-4 py-2.5 flex items-center gap-3 cursor-pointer hover:opacity-95 transition"
+              className="squircle-card interactive-card px-4 py-2.5 flex items-center gap-3 cursor-pointer"
               title="Voltar para a página inicial"
             >
               <SoftlanBrand subtitle="Monthly Audit" compact />
@@ -670,12 +840,12 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         <>
                           <motion.span
                             layoutId="glassy-nav-light-bar"
-                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                            transition={SOFTLAN_SPRING}
                             className="nav-top-light-bar absolute top-0 left-2.5 right-2.5 h-[2.5px] rounded-full"
                           />
                           <motion.span
                             layoutId="glassy-nav-light-cone"
-                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                            transition={SOFTLAN_SPRING}
                             className="nav-top-light-cone pointer-events-none absolute inset-0"
                           />
                         </>
@@ -689,9 +859,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               <AnimatePresence>
                 {accountMenuOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 8, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                    variants={inputPopoverVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
                     style={{
                       backgroundColor: "var(--bg-surface-strong)",
                       borderColor: "var(--border-subtle)",
@@ -770,14 +941,14 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               {tab === "audit" && (
                 <motion.div
                   key="tab-audit"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.2 }}
+                  variants={pageTransitionVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
                   className="space-y-5 w-full"
                 >
-                  {/* Barra de Seleção de Cliente e Competência */}
-                  <section className="squircle-card p-5 grid md:grid-cols-12 gap-4 items-end relative z-20">
+                  {/* Barra de Seleção de Cliente e Competência (z-30 acima da barra de composição) */}
+                  <section className="squircle-card p-5 grid md:grid-cols-12 gap-4 items-end relative z-30">
                     <div className="md:col-span-5">
                       <label className="block text-[11px] font-mono uppercase tracking-wider theme-text-muted mb-2">
                         Cliente / Serventia Mapeada
@@ -871,51 +1042,88 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                     <motion.div
                       initial={{ opacity: 0, y: 14 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="space-y-5"
+                      className="space-y-5 relative z-10"
                     >
-                      {/* Barra Horizontal Compacta: Seções do PDF + Template + Exportação */}
-                      <section className="squircle-card scroll-card p-4 sm:p-5 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-4">
-                          <div className="flex items-center gap-2.5">
+                      {/* Barra Horizontal Compacta: Seções do PDF + Template + Timbrado + Exportação */}
+                      <section className="squircle-card scroll-card p-4 sm:p-5 space-y-4 relative z-20">
+                        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <SlidersHorizontal className="w-4 h-4 theme-accent-text shrink-0" />
-                            <div>
-                              <h2 className="text-xs font-bold uppercase tracking-wider">
+                            <div className="min-w-0">
+                              <h2 className="text-xs font-bold uppercase tracking-wider truncate">
                                 Composição do Relatório PDF ({auditData.client_name})
                               </h2>
                               <p className="text-[11px] theme-text-muted">
-                                Ative ou oculte blocos do PDF e baixe o documento oficial assinado.
+                                Ative ou oculte blocos do PDF, selecione o padrão/timbrado e baixe o
+                                documento oficial assinado.
                               </p>
                             </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2.5">
-                            <div className="w-56">
+                            <div className="w-full sm:w-52">
                               <AnimatedSelect
-                                value=""
+                                value={selectedTemplateId}
                                 onChange={applyTemplate}
                                 searchable={false}
                                 placeholder="Aplicar padrão salvo..."
-                                options={templates.map((t) => ({
-                                  value: String(t.id),
-                                  label: t.name,
-                                }))}
+                                options={[
+                                  { value: "", label: "Sem padrão (Manual)" },
+                                  ...templates.map((t) => ({
+                                    value: String(t.id),
+                                    label: t.name,
+                                  })),
+                                ]}
+                              />
+                            </div>
+
+                            <div className="w-full sm:w-56">
+                              <AnimatedSelect
+                                value={auditData.letterhead_id ? String(auditData.letterhead_id) : ""}
+                                onChange={(val) =>
+                                  setAuditData((prev) =>
+                                    prev
+                                      ? { ...prev, letterhead_id: val ? Number(val) : null }
+                                      : prev
+                                  )
+                                }
+                                searchable={false}
+                                placeholder="Sem papel timbrado (Padrão)"
+                                options={[
+                                  { value: "", label: "Sem papel timbrado (Padrão)" },
+                                  ...letterheads.map((lh) => ({
+                                    value: String(lh.id),
+                                    label: lh.name,
+                                    sublabel: `Topo ${lh.margin_top_mm}mm • Base ${lh.margin_bottom_mm}mm`,
+                                  })),
+                                ]}
                               />
                             </div>
 
                             {isAdmin && (
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 w-full sm:w-auto">
                                 <input
                                   type="text"
                                   value={newTplName}
                                   onChange={(e) => setNewTplName(e.target.value)}
-                                  placeholder="Novo padrão..."
-                                  className="ui-control w-40"
+                                  placeholder={
+                                    selectedTemplateId
+                                      ? "Novo nome (ou salve atual)..."
+                                      : "Novo padrão..."
+                                  }
+                                  className="ui-control flex-1 sm:w-44"
                                 />
                                 <button
                                   type="button"
                                   onClick={handleSaveTemplate}
-                                  className="ui-btn ui-btn-secondary px-3"
-                                  title="Salvar padrão"
+                                  className="ui-btn ui-btn-secondary px-3 shrink-0"
+                                  title={
+                                    newTplName.trim()
+                                      ? "Salvar como novo padrão"
+                                      : selectedTemplateId
+                                        ? "Atualizar padrão selecionado"
+                                        : "Salvar padrão"
+                                  }
                                   aria-label="Salvar padrão de relatório"
                                 >
                                   <BookmarkPlus className="w-4 h-4 theme-accent-text" />
@@ -927,7 +1135,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               type="button"
                               disabled={exporting}
                               onClick={handleExportPdf}
-                              className="ui-btn theme-accent-bg shadow-lg"
+                              className="ui-btn theme-accent-bg shadow-lg w-full sm:w-auto"
                             >
                               <FileDown className="w-4 h-4" />
                               {exporting ? "Gerando PDF..." : "Gerar e Baixar PDF Oficial"}
@@ -947,7 +1155,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 key={toggle.key}
                                 type="button"
                                 onClick={() =>
-                                  setAuditData({ ...auditData, [toggle.key]: !active })
+                                  setAuditData((prev) =>
+                                    prev ? { ...prev, [toggle.key]: !active } : prev
+                                  )
                                 }
                                 className={`ui-btn ui-btn-sm ${
                                   active
@@ -968,8 +1178,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                       </section>
 
                       {/* KPIs Executivos em 4 Colunas Balanceadas (Full-Width) */}
-                      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                        <div className="squircle-card scroll-card p-5 flex flex-col justify-between">
+                      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 relative z-10">
+                        <div className="squircle-card scroll-card interactive-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
                             <span className="font-mono uppercase">Chamados GLPI</span>
                             <SuperellipseTile size="sm" tone="accent">
@@ -985,7 +1195,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </div>
                         </div>
 
-                        <div className="squircle-card scroll-card p-5 flex flex-col justify-between">
+                        <div className="squircle-card scroll-card interactive-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
                             <span className="font-mono uppercase">Bitdefender Licenças</span>
                             <SuperellipseTile size="sm" tone="emerald">
@@ -1016,7 +1226,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </div>
                         </div>
 
-                        <div className="squircle-card scroll-card p-5 flex flex-col justify-between">
+                        <div className="squircle-card scroll-card interactive-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
                             <span className="font-mono uppercase">SLA Backups (30d)</span>
                             <SuperellipseTile size="sm" tone="sky">
@@ -1037,7 +1247,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </div>
                         </div>
 
-                        <div className="squircle-card scroll-card p-5 flex flex-col justify-between">
+                        <div className="squircle-card scroll-card interactive-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
                             <span className="font-mono uppercase">Ativos Consolidados</span>
                             <SuperellipseTile size="sm" tone="accent">
@@ -1109,9 +1319,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               rows={6}
                               value={auditData.executive_summary || ""}
                               onChange={(e) =>
-                                setAuditData({ ...auditData, executive_summary: e.target.value })
+                                setAuditData((prev) =>
+                                  prev ? { ...prev, executive_summary: e.target.value } : prev
+                                )
                               }
-                              className="w-full flex-1 min-h-[180px] theme-input !h-auto rounded-xl p-4 text-sm leading-relaxed resize-y"
+                              className="w-full flex-1 min-h-[180px] theme-input rounded-xl p-4 text-sm leading-relaxed"
                             />
                           </div>
 
@@ -1140,22 +1352,41 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                       data-lenis-prevent
                                       className="space-y-2 max-h-64 overflow-y-auto overscroll-contain pr-1"
                                     >
-                                      {cnjTasks.map((task) => (
-                                        <div
-                                          key={task.id}
-                                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl theme-pill text-xs"
-                                        >
-                                          <span className="leading-snug">{task.title}</span>
-                                          <span
-                                            className={`inline-flex items-center gap-1 font-semibold shrink-0 ${
-                                              task.completed ? "text-emerald-500" : "text-amber-500"
-                                            }`}
+                                      {cnjTasks.map((task) => {
+                                        const taskMeta = task as typeof task & {
+                                          completed_date?: string;
+                                        };
+                                        const doneDate = formatTaskDayMonth(
+                                          taskMeta.completed_date || task.date
+                                        );
+                                        return (
+                                          <div
+                                            key={task.id}
+                                            className="flex items-center justify-between gap-2 p-2.5 rounded-xl theme-pill text-xs"
                                           >
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            {task.completed ? "Concluída" : "Em Execução"}
-                                          </span>
-                                        </div>
-                                      ))}
+                                            <span className="leading-snug">{task.title}</span>
+                                            <span
+                                              className={`inline-flex items-center gap-1.5 font-semibold shrink-0 tabular-nums-strict ${
+                                                task.completed ? "text-emerald-500" : "text-amber-500"
+                                              }`}
+                                            >
+                                              <CheckCircle2 className="w-3.5 h-3.5" />
+                                              {task.completed ? (
+                                                <>
+                                                  <span>Concluída</span>
+                                                  {doneDate && (
+                                                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 font-mono text-[10px]">
+                                                      {doneDate}
+                                                    </span>
+                                                  )}
+                                                </>
+                                              ) : (
+                                                "Em Execução"
+                                              )}
+                                            </span>
+                                          </div>
+                                        );
+                                      })}
                                     </div>
                                   </div>
                                 )}
@@ -1378,7 +1609,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 return (
                                   <div
                                     key={`card-${asset.hostname}-${asset.endpoint_id}`}
-                                    className="p-4 rounded-2xl theme-pill space-y-2.5"
+                                    className="p-4 rounded-2xl theme-pill interactive-card space-y-2.5"
                                   >
                                     <div className="flex items-start justify-between gap-2">
                                       <div className="flex items-center gap-2">
@@ -1532,6 +1763,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 <SchedulesTab
                   clients={clients}
                   templates={templates}
+                  letterheads={letterheads}
                   onNotify={notify}
                   onBusyChange={setExporting}
                 />
@@ -1551,6 +1783,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 <AdminTab
                   clients={clients}
                   templates={templates}
+                  letterheads={letterheads}
                   managedUsers={managedUsers}
                   onOpenAudit={(clientId) => {
                     setSelectedClientId(clientId);
@@ -1567,7 +1800,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   onDeleteClient={handleDeleteEcosystem}
                   onUpdateTemplate={handleUpdateTemplate}
                   onDeleteTemplate={handleDeleteTemplate}
+                  onCreateLetterhead={handleCreateLetterhead}
+                  onDeleteLetterhead={handleDeleteLetterhead}
                   onRoleToggle={handleRoleToggle}
+                  onNotify={notify}
                 />
               )}
             </AnimatePresence>
@@ -1601,11 +1837,95 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
             notify(
               editingClient
                 ? "Ecossistema atualizado no PostgreSQL!"
-                : "Novo ecossistema criado e salvo!"
+                : "Novo ecossistema criado e salvo!",
+              "success"
             );
           }}
         />
       )}
+
+      {/* Modal Padronizado de Confirmação de Exclusão */}
+      <AnimatePresence>
+        {confirmDialog && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={confirmDialog.title}
+            data-lenis-prevent
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !confirmBusy) setConfirmDialog(null);
+            }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-md p-4"
+          >
+            <motion.div
+              variants={modalPanelVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              style={{
+                backgroundColor: "var(--bg-surface-strong)",
+                borderColor: "var(--border-strong)",
+              }}
+              className="squircle-card max-w-md w-full p-6 space-y-5 border shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0 text-red-400">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-bold leading-snug">{confirmDialog.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={confirmBusy}
+                  onClick={() => setConfirmDialog(null)}
+                  aria-label="Fechar confirmação"
+                  className="h-8 w-8 flex items-center justify-center rounded-xl theme-nav-inactive cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs theme-text-muted leading-relaxed">{confirmDialog.message}</p>
+
+              <div
+                className="pt-3 border-t flex items-center justify-end gap-2.5"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <button
+                  type="button"
+                  disabled={confirmBusy}
+                  onClick={() => setConfirmDialog(null)}
+                  className="ui-btn ui-btn-sm ui-btn-secondary"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={confirmBusy}
+                  onClick={async () => {
+                    setConfirmBusy(true);
+                    try {
+                      await confirmDialog.onConfirm();
+                      setConfirmDialog(null);
+                    } finally {
+                      setConfirmBusy(false);
+                    }
+                  }}
+                  className="ui-btn ui-btn-sm bg-red-600 hover:bg-red-500 text-white shadow-lg"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {confirmBusy ? "Excluindo..." : confirmDialog.confirmLabel || "Confirmar"}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

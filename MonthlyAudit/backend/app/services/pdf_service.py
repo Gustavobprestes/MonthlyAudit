@@ -44,7 +44,11 @@ def _sanitize_cnj_title(raw_title: str, client_name: str = "") -> str:
     return text or raw_title
 
 
-def generate_softlan_audit_pdf(audit_data: dict[str, Any], generated_by: str) -> tuple[bytes, str]:
+def generate_softlan_audit_pdf(
+    audit_data: dict[str, Any],
+    generated_by: str,
+    letterhead: dict[str, Any] | None = None,
+) -> tuple[bytes, str]:
     """Renderiza o relatório de auditoria técnica em PDF de alta fidelidade usando report_softlan.html."""
     sanitized = dict(audit_data)
     client_name = str(sanitized.get("client_name", ""))
@@ -72,6 +76,7 @@ def generate_softlan_audit_pdf(audit_data: dict[str, Any], generated_by: str) ->
         data=sanitized,
         generated_by=generated_by,
         generated_at=generated_at,
+        letterhead=letterhead,
     )
 
     pdf_bytes = HTML(string=html_str, base_url=str(TEMPLATES_DIR)).write_pdf()

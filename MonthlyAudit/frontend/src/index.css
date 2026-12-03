@@ -31,8 +31,17 @@
     --control-padding-x: 0.875rem;
     --card-radius: 1.375rem;
     --header-height: 4.5rem;
-    --gutter-inline: clamp(1rem, 2.5vw, 2.25rem);
+    --gutter-inline: clamp(0.75rem, 1.4vw, 1.75rem);
+    --section-gap: clamp(1rem, 1.6vw, 1.5rem);
+    --card-padding: clamp(1rem, 1.5vw, 1.5rem);
     --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @media (min-width: 1600px) {
+    :root,
+    [data-theme="softlan"] {
+      --gutter-inline: 2rem;
+    }
   }
 
   [data-theme="dracula"] {
@@ -215,8 +224,26 @@
 }
 
 /* ==========================================================================
-   PADRONIZAÇÃO GLOBAL DE CONTROLES (Inputs, Selects, Calendário, Botões)
+   SOFTLAN SIGNATURE — HOVER, BOTÕES, INPUTS & RESPONSIVIDADE
    ========================================================================== */
+.interactive-card {
+  transition:
+    transform 220ms var(--ease-out-expo),
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    background-color 220ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .interactive-card:hover {
+    transform: translate3d(0, -2px, 0);
+    border-color: var(--border-strong);
+    box-shadow:
+      0 20px 42px -16px rgba(0, 0, 0, 0.42),
+      0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+}
+
 .theme-input,
 .ui-control {
   height: var(--control-height);
@@ -229,9 +256,9 @@
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
   transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 200ms ease;
 }
 
 .theme-input:hover:not(:disabled),
@@ -249,6 +276,7 @@
 }
 
 .ui-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -262,11 +290,13 @@
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+  will-change: transform;
   transition:
-    transform 0.18s var(--ease-out-expo),
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    transform 160ms var(--ease-out-expo),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 200ms ease,
+    filter 180ms ease;
 }
 
 .ui-btn-sm {
@@ -275,8 +305,14 @@
   font-size: 0.8125rem;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .ui-btn:hover:not(:disabled) {
+    transform: translate3d(0, -1.5px, 0);
+  }
+}
+
 .ui-btn:active:not(:disabled) {
-  transform: translateY(0) scale(0.98);
+  transform: translate3d(0, 0, 0) scale(0.975);
 }
 
 .ui-btn:disabled {
@@ -293,7 +329,6 @@
 .ui-btn-secondary:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--border-strong);
-  transform: translateY(-1px);
 }
 
 .ui-btn-menu {
@@ -311,15 +346,10 @@
   background-color: var(--accent);
   color: var(--accent-contrast);
   box-shadow: 0 0 28px -4px var(--accent-glow);
-  transition:
-    transform 0.18s var(--ease-out-expo),
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
 }
 
 .theme-accent-bg:hover:not(:disabled) {
   background-color: var(--accent-hover);
-  transform: translateY(-1px);
 }
 
 .theme-accent-text {
@@ -478,7 +508,6 @@
 
 [data-theme="glass"] .theme-accent-bg:hover:not(:disabled) {
   filter: brightness(1.07);
-  transform: translateY(-2px);
 }
 
 [data-theme="glass"] .ui-btn-secondary,
@@ -539,6 +568,12 @@
   background: transparent;
 }
 
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;
@@ -560,6 +595,15 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 [data-theme="light"] input[type="time"]::-webkit-calendar-picker-indicator,
 [data-theme="cloud"] input[type="time"]::-webkit-calendar-picker-indicator {
   filter: none;
+}
+
+textarea.theme-input,
+textarea.ui-control {
+  height: auto;
+  min-height: 7.5rem;
+  resize: vertical;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* ==========================================================================
@@ -631,7 +675,19 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   animation-play-state: paused;
 }
 
-/* Fallbacks de Acessibilidade (WCAG 2.2 / Transparência / Movimento) */
+/* ==========================================================================
+   AJUSTES MOBILE & ACESSIBILIDADE (WCAG 2.2)
+   ========================================================================== */
+@media (max-width: 767px) {
+  .squircle-card {
+    border-radius: 1.125rem;
+  }
+
+  .ui-btn {
+    padding-inline: 0.875rem;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .squircle-card,
   .glassy-nav-dock {
@@ -645,27 +701,14 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   .softlan-marquee-track,
   .ui-skeleton::after,
   .route-progress-bar::before,
+  .interactive-card,
+  .interactive-card:hover,
   .ui-btn,
+  .ui-btn:hover,
+  .ui-btn:active,
   .theme-accent-bg {
     animation: none !important;
     transition: none !important;
     transform: none !important;
   }
-}
-
-/* Remove setas nativas das barras de scroll (Windows/Chrome/Edge) */
-*::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-/* Corrige redimensionamento e scroll interno em todos os textareas */
-textarea.theme-input,
-textarea.ui-control {
-  height: auto;
-  min-height: 7.5rem;
-  resize: vertical;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }

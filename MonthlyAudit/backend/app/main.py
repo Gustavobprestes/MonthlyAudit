@@ -9,22 +9,26 @@ from app.models.domain import ReportTemplate
 from app.services.scheduler_service import start_scheduler, stop_scheduler
 
 
-async def _ensure_gmail_columns() -> None:
-    """Garante que as colunas de integração Gmail e assinatura existam em bancos já criados."""
+async def _ensure_schema_columns() -> None:
+    """Garante que todas as colunas opcionais existam em bancos PostgreSQL já inicializados."""
     async with AsyncSessionLocal() as db:
         await db.execute(
+            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_refresh_token_enc TEXT;")
+        )
+        await db.execute(
+            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_connected_at TIMESTAMPTZ;")
+        )
+        await db.execute(
+            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS email_signature_data TEXT;")
+        )
+        await db.execute(
             text(
-                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_refresh_token_enc TEXT;"
+                "ALTER TABLE report_templates ADD COLUMN IF NOT EXISTS show_plantao_obito BOOLEAN NOT NULL DEFAULT TRUE;"
             )
         )
         await db.execute(
             text(
-                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_connected_at TIMESTAMPTZ;"
-            )
-        )
-        await db.execute(
-            text(
-                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS email_signature_data TEXT;"
+                "ALTER TABLE report_templates ADD COLUMN IF NOT EXISTS letterhead_id INTEGER REFERENCES pdf_letterheads(id) ON DELETE SET NULL;"
             )
         )
         await db.execute(
@@ -35,6 +39,11 @@ async def _ensure_gmail_columns() -> None:
         await db.execute(
             text(
                 "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS history_report_id INTEGER REFERENCES audit_report_history(id) ON DELETE SET NULL;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS letterhead_id INTEGER REFERENCES pdf_letterheads(id) ON DELETE SET NULL;"
             )
         )
         await db.commit()
@@ -52,6 +61,7 @@ async def _seed_default_templates() -> None:
                     show_glpi_tickets=True,
                     show_glpi_inventory=True,
                     show_provimento_cnj=True,
+                    show_plantao_obito=True,
                     show_bitdefender=True,
                     show_backups=True,
                     created_by="system@softlanti.com.br",
@@ -62,6 +72,7 @@ async def _seed_default_templates() -> None:
                     show_glpi_tickets=True,
                     show_glpi_inventory=True,
                     show_provimento_cnj=False,
+                    show_plantao_obito=False,
                     show_bitdefender=True,
                     show_backups=True,
                     created_by="system@softlanti.com.br",
@@ -74,7 +85,7 @@ async def _seed_default_templates() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
-    await _ensure_gmail_columns()
+    await _ensure_schema_columns()
     await _seed_default_templates()
     start_scheduler()
     try:
@@ -85,7 +96,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Softlan TI - Monthly Audit API",
-    version="2.6.0",
+    version="2.7.0",
     lifespan=lifespan,
     docs_url="/api/docs" if settings.APP_ENV != "production" else None,
     redoc_url=None,

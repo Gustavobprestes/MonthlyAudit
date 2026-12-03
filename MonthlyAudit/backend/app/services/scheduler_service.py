@@ -43,8 +43,8 @@ def _parse_email_list(raw: str | None) -> list[str]:
 
 
 async def execute_scheduled_job(job_id: int) -> dict:
-    """Coleta dados, gera o PDF aplicando o modelo e envia via Gmail do perfil dono do job."""
-    from app.api.routes import _merge_inventory_and_bitdefender
+    """Coleta dados, gera o PDF aplicando o modelo/timbrado e envia via Gmail do perfil dono do job."""
+    from app.api.routes import _merge_inventory_and_bitdefender, _resolve_letterhead
 
     async with AsyncSessionLocal() as db:
         job_res = await db.execute(select(ScheduledEmailJob).where(ScheduledEmailJob.id == job_id))
@@ -65,7 +65,6 @@ async def execute_scheduled_job(job_id: int) -> dict:
                     f"Conta Gmail ({job.owner_email}) não está conectada para envios."
                 )
 
-            # Envio agendado de PDF já arquivado no histórico (envio único)
             if job.history_report_id:
                 rec_res = await db.execute(
                     select(AuditReportHistory).where(
@@ -81,8 +80,10 @@ async def execute_scheduled_job(job_id: int) -> dict:
                 if not to_list:
                     raise RuntimeError("Nenhum destinatário válido informado.")
 
+                lh_id = job.letterhead_id or record.snapshot_payload.get("letterhead_id")
+                letterhead = await _resolve_letterhead(db, lh_id)
                 pdf_bytes, _ = generate_softlan_audit_pdf(
-                    record.snapshot_payload, generated_by=record.generated_by
+                    record.snapshot_payload, generated_by=record.generated_by, letterhead=letterhead
                 )
                 safe_client = record.client_name.replace(" ", "_")
                 filename = f"Auditoria_SoftlanTI_{record.reference_month}_{safe_client}.pdf"
@@ -111,7 +112,7 @@ async def execute_scheduled_job(job_id: int) -> dict:
                 job.last_run_at = datetime.now(timezone.utc)
                 job.last_status = "sent"
                 job.last_error = None
-                job.is_active = False  # Envio único concluído
+                job.is_active = False
                 await db.commit()
                 logger.info(
                     "Agendamento de histórico #%s enviado com sucesso para %s", job.id, to_list
@@ -142,7 +143,7 @@ async def execute_scheduled_job(job_id: int) -> dict:
 
             glpi_data, bd_data, zbx_data = await asyncio.gather(
                 glpi.collect_client_audit(client_map.glpi_entity_id, ref_month),
-                bd.collect_security_audit(client_map.bitdefender_company_id),
+                bd.collect_security_audit(client_map.bitdefender_company_id, ref_month),
                 zbx.collect_backup_audit(client_map.zabbix_host_slug, ref_month),
             )
 
@@ -191,17 +192,22 @@ async def execute_scheduled_job(job_id: int) -> dict:
                 f"proativo da infraestrutura, rotinas de continuidade e controles de segurança de {client_map.display_name}."
             )
 
+            effective_lh_id = job.letterhead_id or (tpl.letterhead_id if tpl else None)
+
             data_dict = {
                 "client_mapping_id": client_map.id,
                 "client_name": client_map.display_name,
                 "reference_month": ref_month,
                 "template_name": tpl.name if tpl else "Padrão Completo Softlan TI",
+                "letterhead_id": effective_lh_id,
                 "show_glpi_tickets": tpl.show_glpi_tickets if tpl else True,
                 "show_glpi_inventory": tpl.show_glpi_inventory if tpl else True,
                 "show_provimento_cnj": (
                     tpl.show_provimento_cnj if tpl else bool(provimento and provimento.get("has_project"))
                 ),
-                "show_plantao_obito": len(plantao_obito) > 0,
+                "show_plantao_obito": (
+                    bool(plantao_obito) and (tpl.show_plantao_obito if tpl else True)
+                ),
                 "show_bitdefender": tpl.show_bitdefender if tpl else bool(normalized_bd),
                 "show_backups": tpl.show_backups if tpl else bool(normalized_backup),
                 "executive_summary": (
@@ -217,7 +223,10 @@ async def execute_scheduled_job(job_id: int) -> dict:
                 "unified_assets": unified_assets,
             }
 
-            pdf_bytes, sha256_hash = generate_softlan_audit_pdf(data_dict, generated_by=owner.name)
+            letterhead = await _resolve_letterhead(db, effective_lh_id)
+            pdf_bytes, sha256_hash = generate_softlan_audit_pdf(
+                data_dict, generated_by=owner.name, letterhead=letterhead
+            )
 
             history_entry = AuditReportHistory(
                 client_mapping_id=client_map.id,

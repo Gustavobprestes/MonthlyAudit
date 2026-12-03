@@ -63,6 +63,27 @@ def _format_br_datetime(raw: str | None) -> str:
     return text[:16]
 
 
+def _format_br_day_month(raw: str | None) -> str:
+    """Extrai dia/mês (DD/MM) de timestamps GLPI para exibição nas etapas concluídas."""
+    if not raw:
+        return ""
+    text = str(raw).strip()
+    if not text or text.startswith("0000-00-00"):
+        return ""
+    for fmt, sl in (
+        ("%Y-%m-%d %H:%M:%S", 19),
+        ("%Y-%m-%dT%H:%M:%S", 19),
+        ("%Y-%m-%d", 10),
+        ("%d/%m/%Y", 10),
+    ):
+        try:
+            dt = datetime.strptime(text[:sl], fmt)
+            return dt.strftime("%d/%m")
+        except ValueError:
+            continue
+    return ""
+
+
 def _format_ram_mb(raw_mb: Any) -> str:
     try:
         mb = float(raw_mb)
@@ -101,7 +122,6 @@ class GLPIService:
         resp.raise_for_status()
         token = resp.json()["session_token"]
 
-        # Mantém visão global recursiva a partir da raiz (0) para ler todas as entidades filhas e catálogos de hardware
         await self._switch_active_entity(client, token, entity_id=0, is_recursive=True)
         return token
 
@@ -341,11 +361,9 @@ class GLPIService:
             user_cache: dict[int, str] = {}
 
             try:
-                # 0. Resolve árvore de entidades mantendo contexto recursivo global (0)
                 all_entities = await self._fetch_all_paginated(client, headers, "Entity")
                 target_entity_ids = self._resolve_target_entity_ids(entity_id, all_entities)
 
-                # 1. Mapa Completo de Categorias ITIL
                 raw_categories = await self._fetch_all_paginated(client, headers, "ITILCategory")
                 categories_map: dict[int, str] = {}
                 for c in raw_categories:
@@ -355,7 +373,6 @@ class GLPIService:
                             c.get("completename") or c.get("name") or "Geral"
                         )
 
-                # 2. Paginação Completa de Chamados
                 all_tickets = await self._fetch_all_paginated(
                     client, headers, "Ticket", {"is_deleted": 0}
                 )
@@ -417,7 +434,7 @@ class GLPIService:
                     )
                     plantao_obito_list.append(detail)
 
-                # 3. Tarefas do Cronograma Provimento CNJ
+                # 3. Tarefas do Cronograma Provimento CNJ (com data DD/MM de conclusão)
                 provimento_data: dict[str, Any] = {
                     "has_project": False,
                     "ticket_id": None,
@@ -442,12 +459,20 @@ class GLPIService:
                         if is_done:
                             done_count += 1
                         task_title = _clean_provimento_task_title(tk.get("content"), tk.get("id"))
+                        raw_completed = (
+                            tk.get("end")
+                            or tk.get("date_mod")
+                            or tk.get("date")
+                            or tk.get("date_creation")
+                        )
+                        completed_dm = _format_br_day_month(raw_completed) if is_done else ""
                         parsed_tasks.append(
                             {
                                 "id": tk.get("id"),
                                 "title": task_title,
                                 "completed": is_done,
                                 "date": str(tk.get("date") or "")[:10],
+                                "completed_date": completed_dm,
                             }
                         )
                     total_tk = len(parsed_tasks)
@@ -460,7 +485,7 @@ class GLPIService:
                         "tasks": parsed_tasks,
                     }
 
-                # 4. Inventário Completo Paginado de Hardware & Antivírus (mantendo contexto raiz)
+                # 4. Inventário Completo Paginado de Hardware & Antivírus
                 os_map = {
                     _safe_int(o.get("id"), -1): str(o.get("name") or "N/A")
                     for o in await self._fetch_all_paginated(client, headers, "OperatingSystem")
