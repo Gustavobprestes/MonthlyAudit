@@ -496,11 +496,15 @@
   </div>
   {% endif %}
 
-  <!-- PILAR 1: AUDITORIA DE SEGURANÇA -->
+  {# Contador dinâmico: numera sequencialmente (1, 2, 3...) apenas os pilares habilitados #}
+  {% set sec = namespace(num=0) %}
+
+  <!-- PILAR: AUDITORIA DE SEGURANÇA -->
   {% if data.show_bitdefender and data.bitdefender_summary %}
+  {% set sec.num = sec.num + 1 %}
   <div class="section-flow">
     <div class="section-header">
-      <div class="section-title">1. Auditoria de Segurança</div>
+      <div class="section-title">{{ sec.num }}. Auditoria de Segurança</div>
       <div class="section-tag">Proteção de Estações &amp; Ameaças</div>
     </div>
 
@@ -567,11 +571,12 @@
   </div>
   {% endif %}
 
-  <!-- PILAR 2: MONITORAMENTO DE BACKUPS E DISCOS -->
+  <!-- PILAR: MONITORAMENTO DE BACKUPS E DISCOS -->
   {% if data.show_backups and data.backup_summary and data.backup_summary.active_channels %}
+  {% set sec.num = sec.num + 1 %}
   <div class="section-flow">
     <div class="section-header">
-      <div class="section-title">2. Monitoramento de Backups e Discos</div>
+      <div class="section-title">{{ sec.num }}. Monitoramento de Backups e Discos</div>
       <div class="section-tag">Continuidade de Negócios</div>
     </div>
 
@@ -661,11 +666,12 @@
   </div>
   {% endif %}
 
-  <!-- PILAR 3: MONITORAMENTO DE SUPORTE -->
+  <!-- PILAR: MONITORAMENTO DE SUPORTE -->
   {% if data.show_glpi_tickets and data.glpi_summary %}
+  {% set sec.num = sec.num + 1 %}
   <div class="section-flow">
     <div class="section-header">
-      <div class="section-title">3. Monitoramento de Suporte</div>
+      <div class="section-title">{{ sec.num }}. Monitoramento de Suporte</div>
       <div class="section-tag">Atendimentos &amp; Operação</div>
     </div>
 
@@ -760,11 +766,12 @@
   </div>
   {% endif %}
 
-  <!-- PILAR 4: ADEQUAÇÃO AO PROVIMENTO CNJ -->
+  <!-- PILAR: ADEQUAÇÃO AO PROVIMENTO CNJ -->
   {% if data.show_provimento_cnj and data.provimento_cnj and data.provimento_cnj.has_project %}
+  {% set sec.num = sec.num + 1 %}
   <div class="section-flow">
     <div class="section-header">
-      <div class="section-title">4. Adequação ao Provimento 243</div>
+      <div class="section-title">{{ sec.num }}. Adequação ao Provimento 243</div>
       <div class="section-tag">Conformidade Normativa CNJ</div>
     </div>
 

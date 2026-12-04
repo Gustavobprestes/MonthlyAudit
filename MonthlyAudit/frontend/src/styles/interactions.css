@@ -1,0 +1,246 @@
+/* ==========================================================================
+   1. INTERAÇÃO DE BOTÕES: LIQUID FILL (GPU Compositor-Only)
+   ========================================================================== */
+.ui-btn,
+.liquid-icon-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  z-index: 0;
+  transition:
+    color 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ui-btn::before,
+.liquid-icon-btn::before {
+  content: "";
+  position: absolute;
+  left: -14%;
+  right: -14%;
+  bottom: -22%;
+  height: 165%;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 48% 48% 12% 12%;
+  background: var(--accent);
+  transform: translate3d(0, 102%, 0) scaleX(0.9);
+  transition:
+    transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease;
+  will-change: transform;
+}
+
+.ui-btn::after,
+.liquid-icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+/* Botões primários com fundo de destaque recebem onda líquida translúcida de contraste */
+.ui-btn.theme-accent-bg::before,
+.liquid-icon-btn.theme-accent-bg::before {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(10, 14, 26, 0.34) 100%
+  );
+}
+
+/* Botões destrutivos recebem onda líquida vermelha */
+.ui-btn.text-red-500::before,
+.ui-btn.bg-red-600::before {
+  background: #dc2626;
+}
+
+.ui-btn.bg-red-600::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(127, 29, 29, 0.55) 100%);
+}
+
+/* Estado Hover / Focus-Visible: elevação da onda Liquid Fill */
+.ui-btn:not(:disabled):hover::before,
+.ui-btn:not(:disabled):focus-visible::before,
+.liquid-icon-btn:not(:disabled):hover::before,
+.liquid-icon-btn:not(:disabled):focus-visible::before {
+  transform: translate3d(0, 0%, 0) scaleX(1.08);
+  border-radius: 16% 16% 0 0;
+}
+
+.ui-btn:not(:disabled):hover::after,
+.ui-btn:not(:disabled):focus-visible::after,
+.liquid-icon-btn:not(:disabled):hover::after,
+.liquid-icon-btn:not(:disabled):focus-visible::after {
+  opacity: 1;
+}
+
+.ui-btn:not(:disabled):not(.ui-btn-menu):hover,
+.ui-btn:not(:disabled):not(.ui-btn-menu):focus-visible,
+.liquid-icon-btn:not(:disabled):hover,
+.liquid-icon-btn:not(:disabled):focus-visible {
+  color: #ffffff !important;
+  border-color: transparent;
+  box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.38);
+}
+
+.ui-btn:not(:disabled):not(.ui-btn-menu):hover svg,
+.ui-btn:not(:disabled):not(.ui-btn-menu):focus-visible svg,
+.liquid-icon-btn:not(:disabled):hover svg,
+.liquid-icon-btn:not(:disabled):focus-visible svg {
+  color: #ffffff !important;
+}
+
+/* Itens de menu interno: preenchimento líquido suave preservando leitura */
+.ui-btn.ui-btn-menu::before {
+  background: var(--bg-hover);
+}
+
+/* Compressão tátil no clique */
+.ui-btn:not(:disabled):active,
+.liquid-icon-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.ui-btn:disabled,
+.liquid-icon-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   2. HEADER PILL DOCK & HOVER NO FORMATO CIRCULAR / PÍLULA
+   ========================================================================== */
+.header-pill-dock {
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.42);
+}
+
+.header-dock-item {
+  position: relative;
+  border-radius: 9999px;
+  transition:
+    background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.header-dock-item:not(.is-active):hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.header-dock-item:focus-visible,
+.header-utility-circle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.header-utility-circle {
+  position: relative;
+  border-radius: 9999px;
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-subtle);
+  transition:
+    background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.header-utility-circle:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* Tooltip flutuante em pílula (substitui o title quadrado nativo do navegador) */
+.header-pill-tooltip {
+  pointer-events: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translate3d(-50%, -4px, 0);
+  opacity: 0;
+  white-space: nowrap;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: var(--bg-surface-strong);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.5);
+  transition:
+    opacity 0.18s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 60;
+}
+
+.group:hover > .header-pill-tooltip,
+.group:focus-visible > .header-pill-tooltip {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+
+/* ==========================================================================
+   3. NAVEGAÇÃO LATERAL MODELO PUSH
+   ========================================================================== */
+.push-sidebar-shell {
+  transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width;
+}
+
+.push-sidebar-surface {
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.45);
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 9999px;
+}
+
+/* Respeito estrito a prefers-reduced-motion e prefers-reduced-transparency */
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn,
+  .liquid-icon-btn,
+  .ui-btn::before,
+  .liquid-icon-btn::before,
+  .push-sidebar-shell,
+  .header-dock-item,
+  .header-utility-circle {
+    transition-duration: 0.01ms !important;
+  }
+
+  .ui-btn::before,
+  .liquid-icon-btn::before {
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .header-pill-dock,
+  .push-sidebar-surface {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

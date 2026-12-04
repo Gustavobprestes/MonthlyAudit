@@ -1,18 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Mail, Send, X } from "lucide-react";
+import { Mail, Send, UserCheck, X } from "lucide-react";
 import { apiFetch } from "../../../lib/api";
 import { modalBackdropVariants, modalPanelVariants } from "../../../lib/motion";
-import type { HistoryRecord } from "../../../types/audit";
+import type {
+  ClientAccount,
+  ClientMapping,
+  HistoryRecord,
+} from "../../../types/audit";
 
 interface SendHistoryEmailModalProps {
   record: HistoryRecord | null;
+  clients: ClientMapping[];
+  clientAccounts: ClientAccount[];
   onClose: () => void;
   onSent: (msg: string) => void;
 }
 
 export function SendHistoryEmailModal({
   record,
+  clients,
+  clientAccounts,
   onClose,
   onSent,
 }: SendHistoryEmailModalProps) {
@@ -24,19 +32,39 @@ export function SendHistoryEmailModal({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const linkedAccount = useMemo(() => {
+    if (!record) return null;
+    const client = clients.find((c) => c.id === record.client_mapping_id);
+    if (!client) return null;
+    if (client.client_account_id) {
+      const byId = clientAccounts.find((a) => a.id === client.client_account_id);
+      if (byId) return byId;
+    }
+    return (
+      clientAccounts.find((a) => a.glpi_entity_id === client.glpi_entity_id) || null
+    );
+  }, [record, clients, clientAccounts]);
+
   useEffect(() => {
     if (!record) return;
-    setRecipients("");
+    const autoEmails =
+      linkedAccount && linkedAccount.emails.length > 0
+        ? linkedAccount.emails.join(", ")
+        : "";
+    setRecipients(autoEmails);
     setCcRecipients("");
     setIncludeSignatureCard(true);
     setSubject(
       `Relatório Mensal de Auditoria TI — ${record.client_name} (${record.reference_month})`
     );
+    const greeting = linkedAccount?.holder_name
+      ? `Olá, ${linkedAccount.holder_name},`
+      : "Olá,";
     setBody(
-      `Olá,\n\nSegue em anexo o Relatório Executivo de Auditoria, Segurança e Continuidade referente à competência ${record.reference_month} para ${record.client_name}.\n\nQualquer dúvida, nossa equipe de engenharia está à disposição.\n\nAtenciosamente,\nEquipe Softlan TI`
+      `${greeting}\n\nSegue em anexo o Relatório Executivo de Auditoria, Segurança e Continuidade referente à competência ${record.reference_month} para ${record.client_name}.\n\nQualquer dúvida, nossa equipe de engenharia está à disposição.\n\nAtenciosamente,\nEquipe Softlan TI`
     );
     setError(null);
-  }, [record]);
+  }, [record, linkedAccount]);
 
   useEffect(() => {
     if (!record) return;
@@ -124,6 +152,27 @@ export function SendHistoryEmailModal({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {linkedAccount && (
+              <div className="p-3 rounded-2xl theme-pill flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span className="truncate">
+                    Titular: <strong>{linkedAccount.holder_name}</strong>
+                    {linkedAccount.cns_code ? ` • CNS ${linkedAccount.cns_code}` : ""}
+                  </span>
+                </div>
+                {linkedAccount.emails.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setRecipients(linkedAccount.emails.join(", "))}
+                    className="text-[11px] font-semibold theme-accent-text hover:underline cursor-pointer"
+                  >
+                    Usar e-mails do titular ({linkedAccount.emails.length})
+                  </button>
+                )}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
               <div>

@@ -1,11 +1,25 @@
 export type AppTheme =
   | "softlan"
+  | "midnight-emerald"
+  | "sunset-coral"
+  | "amethyst"
+  | "royal-sapphire"
   | "dracula"
   | "glass"
   | "dark"
   | "light"
   | "cloud"
   | "cyberpunk";
+
+export type DashboardTabKey =
+  | "home"
+  | "audit"
+  | "schedules"
+  | "history"
+  | "ecosystems"
+  | "accounts"
+  | "pdf-studio"
+  | "admin";
 
 export interface UserProfile {
   sub: string;
@@ -24,6 +38,36 @@ export interface ManagedUser {
   last_login: string | null;
 }
 
+export interface ClientAccount {
+  id: number;
+  registry_class: string;
+  holder_name: string;
+  legal_name: string | null;
+  document_number: string | null;
+  cns_code: string | null;
+  address: string | null;
+  emails: string[];
+  glpi_entity_id: number | null;
+  source_ticket_id: number | null;
+  created_by: string | null;
+  created_at: string | null;
+}
+
+export interface GlpiHolderExtraction {
+  found_ticket: boolean;
+  ticket_id: number | null;
+  ticket_title: string;
+  entity_name: string;
+  registry_class: string;
+  holder_name: string;
+  legal_name: string;
+  document_number: string;
+  cns_code: string;
+  address: string;
+  emails: string[];
+  raw_description: string;
+}
+
 export interface ClientMapping {
   id: number;
   glpi_entity_id: number;
@@ -31,11 +75,13 @@ export interface ClientMapping {
   bitdefender_company_id: string | null;
   zabbix_host_slug: string | null;
   is_cartorio: boolean;
+  client_account_id?: number | null;
 }
 
 export interface ReportTemplate {
   id: number;
   name: string;
+  description?: string | null;
   show_glpi_tickets: boolean;
   show_glpi_inventory: boolean;
   show_provimento_cnj: boolean;
@@ -76,6 +122,7 @@ export interface UnifiedAssetRow {
   cpu: string;
   ram: string;
   gpu: string;
+  has_glpi_hw?: boolean;
   antivirus: string;
   blocked_count: number;
   remediation_status: string;
@@ -99,6 +146,7 @@ export interface AuditPayload {
   glpi_summary: {
     total_opened: number;
     total_resolved: number;
+    sla_percent?: number;
     by_category: { category: string; count: number }[];
     recent_tickets: {
       id: number;
@@ -106,6 +154,8 @@ export interface AuditPayload {
       status: string;
       category: string;
       date: string;
+      sla_status?: string;
+      sla_ok?: boolean;
     }[];
     inventory: {
       total_machines: number;
@@ -113,6 +163,7 @@ export interface AuditPayload {
       machines: {
         name: string;
         serial: string;
+        otherserial?: string;
         os: string;
         cpu: string;
         ram: string;
@@ -155,6 +206,15 @@ export interface AuditPayload {
       remediation_status: string;
       is_protected: boolean;
       status: string;
+      threats_detail?: string;
+    }[];
+    threat_events?: {
+      endpoint: string;
+      ip: string;
+      threat: string;
+      target: string;
+      action: string;
+      date: string;
     }[];
     error?: string;
   } | null;

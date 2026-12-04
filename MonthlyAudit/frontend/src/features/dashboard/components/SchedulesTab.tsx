@@ -1,21 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
+  AlertTriangle,
   CalendarClock,
   CheckCircle2,
   History,
-  Image as ImageIcon,
-  ImagePlus,
-  Link2,
   Mail,
   PauseCircle,
   Pencil,
   PlayCircle,
   Plus,
   Send,
+  Settings2,
   Trash2,
-  Unlink,
-  AlertTriangle,
+  UserCheck,
   X,
 } from "lucide-react";
 import { AnimatedSelect } from "../../../components/AnimatedSelect";
@@ -24,9 +22,11 @@ import {
   DayOfMonthPicker,
   TimeSlotPicker,
 } from "../../../components/ScheduleDateTimePicker";
+import type { ToastTone } from "../../../components/ToastStack";
 import { apiFetch } from "../../../lib/api";
 import { pageTransitionVariants } from "../../../lib/motion";
 import type {
+  ClientAccount,
   ClientMapping,
   GmailStatus,
   HistoryRecord,
@@ -37,9 +37,14 @@ import type {
 
 interface SchedulesTabProps {
   clients: ClientMapping[];
+  clientAccounts: ClientAccount[];
   templates: ReportTemplate[];
   letterheads: PdfLetterhead[];
-  onNotify: (msg: string, tone?: "success" | "error" | "warning" | "info") => void;
+  gmail: GmailStatus | null;
+  preselectedClientId?: string | null;
+  onClearPreselectedClient?: () => void;
+  onOpenGmailSettings: () => void;
+  onNotify: (msg: string, tone?: ToastTone) => void;
   onBusyChange?: (busy: boolean) => void;
 }
 
@@ -49,30 +54,23 @@ const DEFAULT_BODY =
 
 export function SchedulesTab({
   clients,
+  clientAccounts,
   templates,
   letterheads,
+  gmail,
+  preselectedClientId,
+  onClearPreselectedClient,
+  onOpenGmailSettings,
   onNotify,
   onBusyChange,
 }: SchedulesTabProps) {
   const [mode, setMode] = useState<"schedule" | "history">("schedule");
-  const [gmail, setGmail] = useState<GmailStatus | null>(null);
   const [jobs, setJobs] = useState<ScheduledEmailJob[]>([]);
   const [historyList, setHistoryList] = useState<HistoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [runningId, setRunningId] = useState<number | null>(null);
-  const [uploadingSignature, setUploadingSignature] = useState(false);
-  const signatureInputRef = useRef<HTMLInputElement>(null);
 
-  const [confirmState, setConfirmState] = useState<{
-    title: string;
-    description: string;
-    confirmLabel: string;
-    tone: "danger" | "warning";
-    onConfirm: () => Promise<void>;
-  } | null>(null);
-
-  // Campos de Agendamento
   const [editingId, setEditingId] = useState<number | null>(null);
   const [clientId, setClientId] = useState<string>("");
   const [templateId, setTemplateId] = useState<string>("");
@@ -86,30 +84,47 @@ export function SchedulesTab({
   const [monthOffset, setMonthOffset] = useState<"-1" | "0">("-1");
   const [includeSignatureCard, setIncludeSignatureCard] = useState(true);
 
-  // Campos de Envio do Histórico
   const [selectedHistoryId, setSelectedHistoryId] = useState<string>("");
   const [sendingHistory, setSendingHistory] = useState(false);
 
-  const loadAll = async () => {
+  const [deleteTarget, setDeleteTarget] = useState<ScheduledEmailJob | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const resolveHolderByClientId = (cId: number | string): ClientAccount | null => {
+    const numericId = Number(cId);
+    if (!numericId) return null;
+    const client = clients.find((c) => c.id === numericId);
+    if (!client) return null;
+    if (client.client_account_id) {
+      const byId = clientAccounts.find((a) => a.id === client.client_account_id);
+      if (byId) return byId;
+    }
+    return (
+      clientAccounts.find((a) => a.glpi_entity_id === client.glpi_entity_id) || null
+    );
+  };
+
+  const loadJobsAndHistory = async () => {
     setLoading(true);
     try {
-      const [status, list, hist] = await Promise.all([
-        apiFetch<GmailStatus>("/api/v1/gmail/status"),
+      const [list, hist] = await Promise.all([
         apiFetch<ScheduledEmailJob[]>("/api/v1/schedules"),
         apiFetch<HistoryRecord[]>("/api/v1/audit/history"),
       ]);
-      setGmail(status);
       setJobs(list || []);
       setHistoryList(hist || []);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Erro ao carregar agendamentos.", "error");
+      onNotify(
+        err instanceof Error ? err.message : "Erro ao carregar agendamentos.",
+        "error"
+      );
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadAll();
+    loadJobsAndHistory();
   }, []);
 
   const resetForm = () => {
@@ -127,100 +142,50 @@ export function SchedulesTab({
     setIncludeSignatureCard(true);
   };
 
-  const handleConnectGmail = async () => {
-    try {
-      const res = await apiFetch<{ auth_url: string }>("/api/v1/gmail/connect");
-      window.location.href = res.auth_url;
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Erro ao iniciar conexão com o Gmail.", "error");
+  const applyClientSelection = (newClientId: string) => {
+    setClientId(newClientId);
+    const holder = resolveHolderByClientId(newClientId);
+    if (holder && holder.emails.length > 0) {
+      setRecipients(holder.emails.join(", "));
     }
   };
 
-  const handleDisconnectGmail = () => {
-    setConfirmState({
-      title: "Desconectar conta Gmail?",
-      description:
-        "Os agendamentos automáticos vinculados ao seu perfil deixarão de ser enviados até que você reconecte sua conta.",
-      confirmLabel: "Desconectar",
-      tone: "warning",
-      onConfirm: async () => {
-        try {
-          await apiFetch("/api/v1/gmail/disconnect", { method: "POST" });
-          setGmail((prev) => (prev ? { ...prev, connected: false, connected_at: null } : null));
-          onNotify("Conta Gmail desconectada.", "warning");
-        } catch (err) {
-          onNotify(err instanceof Error ? err.message : "Erro ao desconectar Gmail.", "error");
-        }
-      },
-    });
-  };
+  useEffect(() => {
+    if (!preselectedClientId) return;
+    setMode("schedule");
+    setEditingId(null);
+    applyClientSelection(preselectedClientId);
+    onClearPreselectedClient?.();
+  }, [preselectedClientId]);
 
-  const handleSignatureFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      onNotify("Selecione uma imagem PNG, JPG ou WebP.", "warning");
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      onNotify("A imagem do cartão deve ter no máximo 2 MB.", "warning");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = String(reader.result || "");
-      setUploadingSignature(true);
-      try {
-        const res = await apiFetch<{
-          has_signature_card: boolean;
-          signature_card_data: string | null;
-        }>("/api/v1/gmail/signature", {
-          method: "PUT",
-          body: JSON.stringify({ image_data: dataUrl }),
-        });
-        setGmail((prev) =>
-          prev
-            ? {
-                ...prev,
-                has_signature_card: res.has_signature_card,
-                signature_card_data: res.signature_card_data,
-              }
-            : prev
-        );
-        onNotify("Cartão de assinatura salvo no seu perfil!", "success");
-      } catch (err) {
-        onNotify(
-          err instanceof Error ? err.message : "Erro ao salvar cartão de assinatura.",
-          "error"
-        );
-      } finally {
-        setUploadingSignature(false);
+  const handleSelectTemplate = (newTplId: string) => {
+    setTemplateId(newTplId);
+    if (newTplId) {
+      const tpl = templates.find((t) => String(t.id) === newTplId);
+      if (tpl?.letterhead_id) {
+        setLetterheadId(String(tpl.letterhead_id));
       }
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
-  const handleDeleteSignature = () => {
-    setConfirmState({
-      title: "Remover cartão de assinatura?",
-      description: "O cartão salvo deixará de ser anexado automaticamente aos próximos e-mails.",
-      confirmLabel: "Remover",
-      tone: "danger",
-      onConfirm: async () => {
-        try {
-          await apiFetch("/api/v1/gmail/signature", { method: "DELETE" });
-          setGmail((prev) =>
-            prev ? { ...prev, has_signature_card: false, signature_card_data: null } : prev
-          );
-          onNotify("Cartão de assinatura removido.", "warning");
-        } catch (err) {
-          onNotify(err instanceof Error ? err.message : "Erro ao remover cartão.", "error");
-        }
-      },
-    });
+  const handleSelectHistory = (histId: string) => {
+    setSelectedHistoryId(histId);
+    const rec = historyList.find((h) => String(h.id) === histId);
+    if (rec) {
+      const holder = resolveHolderByClientId(rec.client_mapping_id);
+      if (holder && holder.emails.length > 0) {
+        setRecipients(holder.emails.join(", "));
+      }
+    }
   };
+
+  const activeHolder = useMemo(() => {
+    if (mode === "schedule") {
+      return resolveHolderByClientId(clientId);
+    }
+    const rec = historyList.find((h) => String(h.id) === selectedHistoryId);
+    return rec ? resolveHolderByClientId(rec.client_mapping_id) : null;
+  }, [mode, clientId, selectedHistoryId, clients, clientAccounts, historyList]);
 
   const handleEdit = (job: ScheduledEmailJob) => {
     setMode("schedule");
@@ -293,11 +258,14 @@ export function SchedulesTab({
   const handleSendFromHistory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gmail?.connected) {
-      onNotify("Conecte sua conta Gmail antes de enviar.", "warning");
+      onNotify("Conecte sua conta Gmail na aba Admin & Conta antes de enviar.", "warning");
       return;
     }
     if (!selectedHistoryId || !recipients.trim()) {
-      onNotify("Selecione um relatório do histórico e informe ao menos um destinatário.", "warning");
+      onNotify(
+        "Selecione um relatório do histórico e informe ao menos um destinatário.",
+        "warning"
+      );
       return;
     }
 
@@ -334,7 +302,10 @@ export function SchedulesTab({
 
   const handleScheduleFromHistory = async () => {
     if (!selectedHistoryId || !recipients.trim()) {
-      onNotify("Selecione um relatório do histórico e informe ao menos um destinatário.", "warning");
+      onNotify(
+        "Selecione um relatório do histórico e informe ao menos um destinatário.",
+        "warning"
+      );
       return;
     }
     const record = historyList.find((h) => String(h.id) === selectedHistoryId);
@@ -364,14 +335,20 @@ export function SchedulesTab({
       });
       setJobs((prev) => [created, ...prev]);
       onNotify(
-        `Envio do PDF (${record.reference_month}) agendado para o dia ${dayOfMonth.padStart(2, "0")} às ${sendTime}!`,
+        `Envio do PDF (${record.reference_month}) agendado para o dia ${dayOfMonth.padStart(
+          2,
+          "0"
+        )} às ${sendTime}!`,
         "success"
       );
       setSelectedHistoryId("");
       setRecipients("");
       setCcRecipients("");
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Erro ao agendar envio do histórico.", "error");
+      onNotify(
+        err instanceof Error ? err.message : "Erro ao agendar envio do histórico.",
+        "error"
+      );
     } finally {
       setSaving(false);
     }
@@ -393,28 +370,25 @@ export function SchedulesTab({
     }
   };
 
-  const handleDelete = (job: ScheduledEmailJob) => {
-    setConfirmState({
-      title: "Excluir agendamento?",
-      description: `O agendamento de envio para ${getClientName(job.client_mapping_id)} será removido definitivamente.`,
-      confirmLabel: "Excluir",
-      tone: "danger",
-      onConfirm: async () => {
-        try {
-          await apiFetch(`/api/v1/schedules/${job.id}`, { method: "DELETE" });
-          setJobs((prev) => prev.filter((j) => j.id !== job.id));
-          if (editingId === job.id) resetForm();
-          onNotify("Agendamento excluído.", "warning");
-        } catch (err) {
-          onNotify(err instanceof Error ? err.message : "Erro ao excluir agendamento.", "error");
-        }
-      },
-    });
+  const confirmDeleteJob = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await apiFetch(`/api/v1/schedules/${deleteTarget.id}`, { method: "DELETE" });
+      setJobs((prev) => prev.filter((j) => j.id !== deleteTarget.id));
+      if (editingId === deleteTarget.id) resetForm();
+      onNotify("Agendamento excluído.", "warning");
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Erro ao excluir agendamento.", "error");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleRunNow = async (job: ScheduledEmailJob) => {
     if (!gmail?.connected) {
-      onNotify("Conecte sua conta Gmail antes de disparar o envio.", "warning");
+      onNotify("Conecte sua conta Gmail na aba Admin & Conta antes de disparar o envio.", "warning");
       return;
     }
     setRunningId(job.id);
@@ -428,10 +402,10 @@ export function SchedulesTab({
         `Relatório (${res.reference_month}) enviado para ${res.recipients.join(", ")}!`,
         "success"
       );
-      await loadAll();
+      await loadJobsAndHistory();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Falha ao disparar envio.", "error");
-      await loadAll();
+      await loadJobsAndHistory();
     } finally {
       setRunningId(null);
       onBusyChange?.(false);
@@ -457,123 +431,50 @@ export function SchedulesTab({
         exit="exit"
         className="space-y-6 w-full"
       >
-        {/* Card de Status / Conexão Gmail do Perfil */}
-        <section className="squircle-card scroll-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="h-11 w-11 rounded-2xl theme-pill flex items-center justify-center shrink-0">
+        <section className="squircle-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-2xl theme-pill flex items-center justify-center shrink-0">
               <Mail className="w-5 h-5 theme-accent-text" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold">
-                  Integração Gmail do Perfil ({gmail?.email || "..."})
-                </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold">
+                  Remetente Gmail ({gmail?.email || "..."})
+                </span>
                 {gmail?.connected ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[10px] font-bold uppercase">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[10px] font-bold uppercase">
                     <CheckCircle2 className="w-3 h-3" /> Conectado
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold uppercase">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold uppercase">
                     <AlertTriangle className="w-3 h-3" /> Desconectado
                   </span>
                 )}
+                {gmail?.has_signature_card && (
+                  <span className="px-2 py-0.5 rounded-full theme-pill text-[10px] font-mono theme-text-muted">
+                    Assinatura ativa
+                  </span>
+                )}
               </div>
-              <p className="text-xs theme-text-muted mt-0.5">
-                Os relatórios são enviados diretamente pela sua conta Google com escopo restrito
-                apenas para envio (gmail.send).
+              <p className="text-xs theme-text-muted">
+                Ao selecionar um cliente abaixo, os e-mails cadastrados na aba Titulares &amp; Contas
+                são preenchidos automaticamente.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {gmail?.connected ? (
-              <button
-                type="button"
-                onClick={handleDisconnectGmail}
-                className="ui-btn ui-btn-secondary text-red-500"
-              >
-                <Unlink className="w-4 h-4" />
-                Desconectar Gmail
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleConnectGmail}
-                className="ui-btn theme-accent-bg"
-              >
-                <Link2 className="w-4 h-4" />
-                Conectar Gmail para Envios
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={onOpenGmailSettings}
+            className={`ui-btn ui-btn-sm ${
+              gmail?.connected ? "ui-btn-secondary" : "theme-accent-bg"
+            }`}
+          >
+            <Settings2 className="w-4 h-4" />
+            {gmail?.connected ? "Gerenciar Gmail & Assinatura" : "Conectar Gmail em Admin & Conta"}
+          </button>
         </section>
 
-        {/* Cartão de Assinatura do Perfil */}
-        <section className="squircle-card scroll-card p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl theme-pill flex items-center justify-center shrink-0">
-                <ImageIcon className="w-5 h-5 theme-accent-text" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold">Cartão de Assinatura no E-mail</h3>
-                <p className="text-xs theme-text-muted">
-                  Envie seu cartão corporativo (PNG/JPG até 2 MB) para anexá-lo automaticamente ao
-                  rodapé dos e-mails enviados.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                ref={signatureInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleSignatureFileChange}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={uploadingSignature}
-                onClick={() => signatureInputRef.current?.click()}
-                className="ui-btn ui-btn-sm ui-btn-secondary"
-              >
-                <ImagePlus className="w-4 h-4 theme-accent-text" />
-                {uploadingSignature
-                  ? "Salvando..."
-                  : gmail?.signature_card_data
-                    ? "Trocar Cartão"
-                    : "Enviar Cartão (PNG/JPG)"}
-              </button>
-
-              {gmail?.signature_card_data && (
-                <button
-                  type="button"
-                  onClick={handleDeleteSignature}
-                  className="ui-btn ui-btn-sm ui-btn-secondary px-2.5 text-red-500 hover:bg-red-500/20"
-                  title="Remover cartão de assinatura"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {gmail?.signature_card_data && (
-            <div
-              className="p-3 rounded-2xl bg-black/20 border inline-block max-w-full"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
-              <img
-                src={gmail.signature_card_data}
-                alt="Pré-visualização do cartão de assinatura"
-                className="max-h-36 w-auto rounded-xl object-contain"
-              />
-            </div>
-          )}
-        </section>
-
-        {/* Seletor de Modo */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -598,9 +499,8 @@ export function SchedulesTab({
           </button>
         </div>
 
-        {/* Formulário Principal */}
         {mode === "schedule" ? (
-          <section className="squircle-card scroll-card p-5 sm:p-6 space-y-4 relative z-20">
+          <section className="squircle-card p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CalendarClock className="w-4 h-4 theme-accent-text" />
@@ -622,16 +522,23 @@ export function SchedulesTab({
             <form onSubmit={handleSubmitSchedule} className="space-y-4">
               <div className="grid md:grid-cols-12 gap-4">
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-semibold mb-1.5">Cliente / Serventia *</label>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Cliente / Serventia *
+                  </label>
                   <AnimatedSelect
                     value={clientId}
-                    onChange={setClientId}
+                    onChange={applyClientSelection}
                     placeholder="Selecione o cliente..."
-                    options={clients.map((c) => ({
-                      value: String(c.id),
-                      label: c.display_name,
-                      sublabel: `GLPI #${c.glpi_entity_id}`,
-                    }))}
+                    options={clients.map((c) => {
+                      const holder = resolveHolderByClientId(c.id);
+                      return {
+                        value: String(c.id),
+                        label: c.display_name,
+                        sublabel: holder
+                          ? `Titular: ${holder.holder_name}`
+                          : `GLPI #${c.glpi_entity_id}`,
+                      };
+                    })}
                   />
                 </div>
 
@@ -639,13 +546,7 @@ export function SchedulesTab({
                   <label className="block text-xs font-semibold mb-1.5">Modelo de PDF</label>
                   <AnimatedSelect
                     value={templateId}
-                    onChange={(val) => {
-                      setTemplateId(val);
-                      const tpl = templates.find((t) => String(t.id) === val);
-                      if (tpl && tpl.letterhead_id && !letterheadId) {
-                        setLetterheadId(String(tpl.letterhead_id));
-                      }
-                    }}
+                    onChange={handleSelectTemplate}
                     searchable={false}
                     placeholder="Padrão Completo Softlan TI"
                     options={[
@@ -688,6 +589,28 @@ export function SchedulesTab({
                   />
                 </div>
               </div>
+
+              {activeHolder && (
+                <div className="p-3 rounded-2xl theme-pill flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span className="truncate">
+                      Titular vinculado: <strong>{activeHolder.holder_name}</strong> (
+                      {activeHolder.registry_class})
+                      {activeHolder.cns_code ? ` • CNS ${activeHolder.cns_code}` : ""}
+                    </span>
+                  </div>
+                  {activeHolder.emails.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setRecipients(activeHolder.emails.join(", "))}
+                      className="text-[11px] font-semibold theme-accent-text hover:underline cursor-pointer"
+                    >
+                      Preencher e-mails do titular ({activeHolder.emails.length})
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="grid md:grid-cols-12 gap-4">
                 <div className="md:col-span-5">
@@ -781,7 +704,7 @@ export function SchedulesTab({
             </form>
           </section>
         ) : (
-          <section className="squircle-card scroll-card p-5 sm:p-6 space-y-4 relative z-20">
+          <section className="squircle-card p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2">
               <History className="w-4 h-4 theme-accent-text" />
               <h3 className="text-sm font-bold uppercase tracking-wider">
@@ -797,7 +720,7 @@ export function SchedulesTab({
                   </label>
                   <AnimatedSelect
                     value={selectedHistoryId}
-                    onChange={setSelectedHistoryId}
+                    onChange={handleSelectHistory}
                     placeholder="Selecione o PDF já gerado no histórico..."
                     options={historyList.map((h) => ({
                       value: String(h.id),
@@ -806,6 +729,27 @@ export function SchedulesTab({
                     }))}
                   />
                 </div>
+
+                {activeHolder && (
+                  <div className="md:col-span-12 p-3 rounded-2xl theme-pill flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span className="truncate">
+                        Titular vinculado: <strong>{activeHolder.holder_name}</strong>
+                        {activeHolder.cns_code ? ` • CNS ${activeHolder.cns_code}` : ""}
+                      </span>
+                    </div>
+                    {activeHolder.emails.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setRecipients(activeHolder.emails.join(", "))}
+                        className="text-[11px] font-semibold theme-accent-text hover:underline cursor-pointer"
+                      >
+                        Preencher e-mails do titular ({activeHolder.emails.length})
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <div className="md:col-span-5">
                   <label className="block text-xs font-semibold mb-1.5">
@@ -909,8 +853,7 @@ export function SchedulesTab({
           </section>
         )}
 
-        {/* Lista de Agendamentos do Perfil */}
-        <section className="squircle-card scroll-card p-5 sm:p-6 space-y-4 relative z-10">
+        <section className="squircle-card p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold uppercase tracking-wider tabular-nums-strict">
               Meus Envios Agendados ({jobs.length})
@@ -1027,7 +970,7 @@ export function SchedulesTab({
 
                       <button
                         type="button"
-                        onClick={() => handleDelete(job)}
+                        onClick={() => setDeleteTarget(job)}
                         className="ui-btn ui-btn-sm ui-btn-secondary px-2.5 hover:bg-red-500/20 text-red-500"
                         title="Excluir agendamento"
                       >
@@ -1043,16 +986,20 @@ export function SchedulesTab({
       </motion.div>
 
       <ConfirmModal
-        open={Boolean(confirmState)}
-        title={confirmState?.title || ""}
-        description={confirmState?.description || ""}
-        confirmLabel={confirmState?.confirmLabel}
-        tone={confirmState?.tone}
-        onCancel={() => setConfirmState(null)}
-        onConfirm={async () => {
-          const action = confirmState?.onConfirm;
-          setConfirmState(null);
-          if (action) await action();
+        open={Boolean(deleteTarget)}
+        title="Excluir Agendamento"
+        message={
+          deleteTarget
+            ? `Deseja excluir definitivamente o agendamento de "${getClientName(
+                deleteTarget.client_mapping_id
+              )}"?`
+            : ""
+        }
+        confirmLabel="Excluir Agendamento"
+        busy={deleting}
+        onConfirm={confirmDeleteJob}
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null);
         }}
       />
     </>

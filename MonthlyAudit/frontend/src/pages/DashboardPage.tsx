@@ -1,71 +1,83 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { HomeTab } from "../features/dashboard/components/HomeTab";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { SchedulesTab } from "../features/dashboard/components/SchedulesTab";
-import { MonthYearPicker } from "../components/MonthYearPicker";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  AlertTriangle,
+  ArrowRight,
+  Bell,
+  Building2,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  Cpu,
+  Crown,
+  Database,
   FileDown,
+  FileImage,
+  FileText,
+  HardDrive,
+  HeartPulse,
+  History,
+  Home,
+  LayoutGrid,
+  LogOut,
+  Mail,
+  Menu,
+  Monitor,
+  MoreHorizontal,
   Plus,
   RefreshCw,
-  LogOut,
-  CheckCircle2,
-  HardDrive,
-  FileText,
-  History,
-  BookmarkPlus,
-  Cpu,
-  ShieldCheck,
-  Palette,
-  UserCog,
-  Crown,
-  User as UserIcon,
   Search,
-  HeartPulse,
-  SlidersHorizontal,
-  LayoutGrid,
-  Monitor,
   Server,
-  Mail,
-  Home,
-  Check,
-  Trash2,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  User as UserIcon,
+  UserCheck,
+  UserCog,
   X,
 } from "lucide-react";
-import { HeroShaderCanvas } from "../components/HeroShaderCanvas";
-import { SoftlanBrand } from "../components/SoftlanBrand";
+import "../styles/interactions.css";
 import { AnimatedSelect } from "../components/AnimatedSelect";
 import { ClientMappingModal } from "../components/ClientMappingModal";
-import { ToastStack, type ToastItem, type ToastTone } from "../components/ToastStack";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { HeroShaderCanvas } from "../components/HeroShaderCanvas";
+import { MonthYearPicker } from "../components/MonthYearPicker";
+import { SoftlanBrand } from "../components/SoftlanBrand";
 import {
-  SuperellipseTile,
-  IconGlpiService,
-  IconBitdefenderShield,
-  IconBackupVault,
-  WorkstationDesktopIcon,
-  RackServerIcon,
   CloudStorageNasIcon,
-  ExternalBackupDriveIcon,
-  EndpointAntivirusIcon,
   EmptyAuditStudioIllustration,
+  EndpointAntivirusIcon,
+  ExternalBackupDriveIcon,
+  IconBackupVault,
+  IconBitdefenderShield,
+  IconGlpiService,
+  RackServerIcon,
+  SuperellipseTile,
+  WorkstationDesktopIcon,
 } from "../components/SoftlanSystemIcons";
-import { THEMES, isServerAsset, normalizeSearch } from "../features/dashboard/constants";
-import { HistoryTab } from "../features/dashboard/components/HistoryTab";
+import { ToastStack, type ToastItem, type ToastTone } from "../components/ToastStack";
 import { AdminTab } from "../features/dashboard/components/AdminTab";
-import { apiFetch, apiDownloadPdf } from "../lib/api";
+import { ClientAccountsTab } from "../features/dashboard/components/ClientAccountsTab";
+import { EcosystemsTab } from "../features/dashboard/components/EcosystemsTab";
+import { HistoryTab } from "../features/dashboard/components/HistoryTab";
+import { HomeTab } from "../features/dashboard/components/HomeTab";
+import { PdfCustomizationTab } from "../features/dashboard/components/PdfCustomizationTab";
+import { SchedulesTab } from "../features/dashboard/components/SchedulesTab";
+import { THEMES, isServerAsset, normalizeSearch } from "../features/dashboard/constants";
+import { apiDownloadPdf, apiFetch } from "../lib/api";
 import {
   inputPopoverVariants,
-  modalBackdropVariants,
-  modalPanelVariants,
   pageTransitionVariants,
   SOFTLAN_SPRING,
 } from "../lib/motion";
 import type {
   AppTheme,
   AuditPayload,
+  ClientAccount,
   ClientMapping,
+  DashboardTabKey,
+  GmailStatus,
   HistoryRecord,
   ManagedUser,
   PdfLetterhead,
@@ -80,17 +92,11 @@ interface DashboardPageProps {
   onLogout: () => void;
 }
 
-type GlassyNavKey = "home" | "audit" | "schedules" | "admin" | "account";
-
-type ExtendedReportTemplate = ReportTemplate & {
-  show_plantao_obito?: boolean;
-  letterhead_id?: number | null;
-};
-
 interface ConfirmDialogState {
   title: string;
   message: string;
   confirmLabel?: string;
+  tone?: "danger" | "warning";
   onConfirm: () => Promise<void>;
 }
 
@@ -108,6 +114,24 @@ function formatTaskDayMonth(rawDate?: string): string {
   return "";
 }
 
+function SidebarToggleGlyph({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="3.5" width="15" height="13" rx="3.2" />
+      <line x1="7.5" y1="3.5" x2="7.5" y2="16.5" />
+    </svg>
+  );
+}
+
 export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const isAdmin = user.role === "admin";
 
@@ -116,22 +140,37 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     return saved && THEMES.some((t) => t.value === saved) ? saved : "softlan";
   });
 
-  const [tab, setTab] = useState<"home" | "audit" | "schedules" | "history" | "admin">("home");
-  const [activeHeaderNav, setActiveHeaderNav] = useState<GlassyNavKey>("home");
+  const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() => {
+    return localStorage.getItem("softlan_sidebar_push") !== "collapsed";
+  });
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const [tab, setTab] = useState<DashboardTabKey>("home");
   const [auditSubView, setAuditSubView] = useState<"all" | "executive" | "backups" | "assets">(
     "all"
   );
 
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [sidebarUserMenuOpen, setSidebarUserMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [bellMenuOpen, setBellMenuOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickSearchQuery, setQuickSearchQuery] = useState("");
+
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const sidebarUserMenuRef = useRef<HTMLDivElement>(null);
   const themeMenuRef = useRef<HTMLDivElement>(null);
+  const bellMenuRef = useRef<HTMLDivElement>(null);
+  const quickSearchRef = useRef<HTMLDivElement>(null);
+  const quickSearchInputRef = useRef<HTMLInputElement>(null);
   const mainContentRef = useRef<HTMLElement>(null);
 
   const [clients, setClients] = useState<ClientMapping[]>([]);
-  const [templates, setTemplates] = useState<ExtendedReportTemplate[]>([]);
+  const [clientAccounts, setClientAccounts] = useState<ClientAccount[]>([]);
+  const [templates, setTemplates] = useState<ReportTemplate[]>([]);
   const [letterheads, setLetterheads] = useState<PdfLetterhead[]>([]);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
+  const [gmail, setGmail] = useState<GmailStatus | null>(null);
   const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
 
   const [selectedClientId, setSelectedClientId] = useState<string>("");
@@ -140,6 +179,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   });
+
+  const [scheduleTargetClientId, setScheduleTargetClientId] = useState<string | null>(null);
+  const [accountTargetClient, setAccountTargetClient] = useState<ClientMapping | null>(null);
 
   const [assetSearch, setAssetSearch] = useState("");
   const [assetStatusFilter, setAssetStatusFilter] = useState<"all" | "protected" | "blocked">(
@@ -151,7 +193,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const [exporting, setExporting] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientMapping | null>(null);
-  const [newTplName, setNewTplName] = useState("");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
@@ -167,15 +208,14 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   }, [theme]);
 
   useEffect(() => {
-    if (!confirmDialog) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !confirmBusy) setConfirmDialog(null);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [confirmDialog, confirmBusy]);
+    localStorage.setItem("softlan_sidebar_push", sidebarExpanded ? "expanded" : "collapsed");
+    const timer = window.setTimeout(() => {
+      ScrollTrigger.refresh();
+    }, 360);
+    return () => window.clearTimeout(timer);
+  }, [sidebarExpanded]);
 
-  // Orquestração de animações de scroll GPU-only via GSAP ScrollTrigger (sem re-disparar ao digitar no parecer)
+  // Animações de Scroll GPU-Only no modelo TILT IN (perspectiva 3D com limpeza de transform pós-entrada)
   useEffect(() => {
     if (!mainContentRef.current) return;
 
@@ -196,21 +236,37 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
           },
         });
 
-        const cards = mainContentRef.current?.querySelectorAll(".scroll-card");
-        if (cards && cards.length > 0) {
-          gsap.set(cards, { opacity: 0, y: 20, force3D: true });
-          ScrollTrigger.batch(cards, {
+        const tiltTargets = mainContentRef.current?.querySelectorAll(
+          ".scroll-card, .squircle-card"
+        );
+        if (tiltTargets && tiltTargets.length > 0) {
+          gsap.set(tiltTargets, {
+            opacity: 0,
+            y: 28,
+            rotationX: -12,
+            rotationY: 1.8,
+            scale: 0.972,
+            transformPerspective: 1100,
+            transformOrigin: "50% 85%",
+            force3D: true,
+          });
+
+          ScrollTrigger.batch(tiltTargets, {
             start: "top 92%",
             once: true,
             onEnter: (batch) => {
               gsap.to(batch, {
                 opacity: 1,
                 y: 0,
-                duration: 0.5,
-                stagger: 0.05,
-                ease: "power3.out",
+                rotationX: 0,
+                rotationY: 0,
+                scale: 1,
+                duration: 0.64,
+                stagger: 0.055,
+                ease: "expo.out",
                 force3D: true,
                 overwrite: true,
+                clearProps: "transform,transformOrigin",
               });
             },
           });
@@ -218,19 +274,27 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
 
         const rows = mainContentRef.current?.querySelectorAll("tbody tr");
         if (rows && rows.length > 0) {
-          gsap.set(rows, { opacity: 0, x: -10, force3D: true });
+          gsap.set(rows, {
+            opacity: 0,
+            y: 12,
+            rotationX: -8,
+            transformPerspective: 900,
+            force3D: true,
+          });
           ScrollTrigger.batch(rows, {
             start: "top 95%",
             once: true,
             onEnter: (batch) => {
               gsap.to(batch, {
                 opacity: 1,
-                x: 0,
-                duration: 0.35,
-                stagger: 0.025,
-                ease: "power2.out",
+                y: 0,
+                rotationX: 0,
+                duration: 0.42,
+                stagger: 0.022,
+                ease: "power3.out",
                 force3D: true,
                 overwrite: true,
+                clearProps: "transform",
               });
             },
           });
@@ -244,7 +308,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
       window.cancelAnimationFrame(rafId);
       mm?.revert();
     };
-  }, [tab, auditSubView, auditSessionKey, clients.length, history.length, letterheads.length]);
+  }, [
+    tab,
+    auditSubView,
+    auditSessionKey,
+    clients.length,
+    clientAccounts.length,
+    history.length,
+    letterheads.length,
+  ]);
 
   const handleThemeChange = (newTheme: AppTheme) => {
     if (newTheme === theme) return;
@@ -254,15 +326,44 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
-      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (accountMenuRef.current && !accountMenuRef.current.contains(target)) {
         setAccountMenuOpen(false);
       }
-      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
+      if (sidebarUserMenuRef.current && !sidebarUserMenuRef.current.contains(target)) {
+        setSidebarUserMenuOpen(false);
+      }
+      if (themeMenuRef.current && !themeMenuRef.current.contains(target)) {
         setThemeMenuOpen(false);
       }
+      if (bellMenuRef.current && !bellMenuRef.current.contains(target)) {
+        setBellMenuOpen(false);
+      }
+      if (quickSearchRef.current && !quickSearchRef.current.contains(target)) {
+        setQuickSearchOpen(false);
+      }
     };
+
+    const handleShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setQuickSearchOpen(true);
+        window.setTimeout(() => quickSearchInputRef.current?.focus(), 40);
+      } else if (e.key === "Escape") {
+        setQuickSearchOpen(false);
+        setAccountMenuOpen(false);
+        setSidebarUserMenuOpen(false);
+        setThemeMenuOpen(false);
+        setBellMenuOpen(false);
+      }
+    };
+
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleShortcut);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleShortcut);
+    };
   }, []);
 
   const notify = (message: string, tone: ToastTone = "info") => {
@@ -271,7 +372,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         ? tone
         : /erro|falha|não foi possível|inválid/i.test(message)
           ? "error"
-          : /sucesso|salvo|enviado|conectad|atualizad|ativad|consolidada|criado|agendado/i.test(
+          : /sucesso|salvo|enviado|conectad|atualizad|ativad|consolidada|criado|agendado|cadastrado/i.test(
                 message
               )
             ? "success"
@@ -286,33 +387,21 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     }, 3800);
   };
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const gmailParam = params.get("gmail");
-    if (gmailParam === "connected") {
-      setTab("schedules");
-      setActiveHeaderNav("schedules");
-      notify("Conta Gmail conectada com sucesso para envios agendados!", "success");
-      window.history.replaceState({}, "", window.location.pathname);
-    } else if (gmailParam === "error") {
-      setTab("schedules");
-      setActiveHeaderNav("schedules");
-      notify("Não foi possível conectar a conta Gmail. Verifique as credenciais OAuth.", "error");
-      window.history.replaceState({}, "", window.location.pathname);
-    }
-  }, []);
-
   const loadInitialData = async () => {
-    const [cList, tList, hList, lhList] = await Promise.all([
+    const [cList, accList, tList, hList, lhList, gStatus] = await Promise.all([
       apiFetch<ClientMapping[]>("/api/v1/clients"),
-      apiFetch<ExtendedReportTemplate[]>("/api/v1/templates"),
+      apiFetch<ClientAccount[]>("/api/v1/client-accounts").catch(() => []),
+      apiFetch<ReportTemplate[]>("/api/v1/templates"),
       apiFetch<HistoryRecord[]>("/api/v1/audit/history"),
       apiFetch<PdfLetterhead[]>("/api/v1/letterheads").catch(() => []),
+      apiFetch<GmailStatus>("/api/v1/gmail/status").catch(() => null),
     ]);
     setClients(cList || []);
+    setClientAccounts(accList || []);
     setTemplates(tList || []);
     setHistory(hList || []);
     setLetterheads(lhList || []);
+    if (gStatus) setGmail(gStatus);
 
     if (isAdmin) {
       const uList = await apiFetch<ManagedUser[]>("/api/v1/admin/users").catch(() => []);
@@ -324,11 +413,107 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     loadInitialData().catch(console.error);
   }, [isAdmin]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const gmailParam = params.get("gmail");
+    if (gmailParam === "connected") {
+      setTab("admin");
+      notify("Conta Gmail conectada com sucesso ao seu perfil!", "success");
+      apiFetch<GmailStatus>("/api/v1/gmail/status")
+        .then((st) => setGmail(st))
+        .catch(() => {});
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (gmailParam === "error") {
+      setTab("admin");
+      notify("Não foi possível conectar a conta Gmail. Verifique as credenciais OAuth.", "error");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
+  const navigateTo = (target: DashboardTabKey) => {
+    setTab(target);
+    setAccountMenuOpen(false);
+    setSidebarUserMenuOpen(false);
+    setBellMenuOpen(false);
+    setQuickSearchOpen(false);
+    setMobileSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleConnectGmail = async () => {
+    try {
+      const res = await apiFetch<{ auth_url: string }>("/api/v1/gmail/connect");
+      window.location.href = res.auth_url;
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Erro ao iniciar conexão com o Gmail.", "error");
+    }
+  };
+
+  const handleDisconnectGmail = () => {
+    setConfirmDialog({
+      title: "Desconectar Conta Gmail",
+      message: "Deseja desconectar sua conta Gmail dos envios manuais e agendados?",
+      confirmLabel: "Desconectar",
+      tone: "warning",
+      onConfirm: async () => {
+        try {
+          await apiFetch("/api/v1/gmail/disconnect", { method: "POST" });
+          setGmail((prev) => (prev ? { ...prev, connected: false, connected_at: null } : null));
+          notify("Conta Gmail desconectada.", "warning");
+        } catch (err) {
+          notify(err instanceof Error ? err.message : "Erro ao desconectar Gmail.", "error");
+        }
+      },
+    });
+  };
+
+  const handleSaveSignature = async (dataUrl: string) => {
+    try {
+      const res = await apiFetch<{
+        has_signature_card: boolean;
+        signature_card_data: string | null;
+      }>("/api/v1/gmail/signature", {
+        method: "PUT",
+        body: JSON.stringify({ image_data: dataUrl }),
+      });
+      setGmail((prev) =>
+        prev
+          ? {
+              ...prev,
+              has_signature_card: res.has_signature_card,
+              signature_card_data: res.signature_card_data,
+            }
+          : prev
+      );
+      notify("Cartão de assinatura salvo no seu perfil!", "success");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Erro ao salvar cartão de assinatura.", "error");
+    }
+  };
+
+  const handleDeleteSignature = () => {
+    setConfirmDialog({
+      title: "Remover Cartão de Assinatura",
+      message: "Deseja remover o cartão de assinatura salvo no seu perfil?",
+      confirmLabel: "Remover Cartão",
+      onConfirm: async () => {
+        try {
+          await apiFetch("/api/v1/gmail/signature", { method: "DELETE" });
+          setGmail((prev) =>
+            prev ? { ...prev, has_signature_card: false, signature_card_data: null } : prev
+          );
+          notify("Cartão de assinatura removido.", "warning");
+        } catch (err) {
+          notify(err instanceof Error ? err.message : "Erro ao remover cartão.", "error");
+        }
+      },
+    });
+  };
+
   const handleCollect = async () => {
     if (!selectedClientId) return;
     setCollecting(true);
     setTab("audit");
-    setActiveHeaderNav("audit");
     setAuditSubView("all");
     setSelectedTemplateId("");
     setAssetSearch("");
@@ -388,6 +573,46 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     });
   };
 
+  const handleAccountSaved = (saved: ClientAccount, linkedMappingId: number | null) => {
+    setClientAccounts((prev) => {
+      const exists = prev.some((a) => a.id === saved.id);
+      return exists ? prev.map((a) => (a.id === saved.id ? saved : a)) : [...prev, saved];
+    });
+    setClients((prev) =>
+      prev.map((c) => {
+        if (linkedMappingId && c.id === linkedMappingId) {
+          return { ...c, client_account_id: saved.id };
+        }
+        if (c.client_account_id === saved.id && c.id !== linkedMappingId) {
+          return { ...c, client_account_id: null };
+        }
+        return c;
+      })
+    );
+  };
+
+  const handleDeleteAccount = (acc: ClientAccount) => {
+    setConfirmDialog({
+      title: "Excluir Cadastro de Titular",
+      message: `Deseja excluir definitivamente o titular "${acc.holder_name}"? Os ecossistemas atrelados permanecerão ativos.`,
+      confirmLabel: "Excluir Titular",
+      onConfirm: async () => {
+        try {
+          await apiFetch(`/api/v1/client-accounts/${acc.id}`, { method: "DELETE" });
+          setClientAccounts((prev) => prev.filter((a) => a.id !== acc.id));
+          setClients((prev) =>
+            prev.map((c) =>
+              c.client_account_id === acc.id ? { ...c, client_account_id: null } : c
+            )
+          );
+          notify("Cadastro de titular excluído.", "warning");
+        } catch (err) {
+          notify(err instanceof Error ? err.message : "Erro ao excluir titular.", "error");
+        }
+      },
+    });
+  };
+
   const handleRoleToggle = async (targetUser: ManagedUser, newRole: "admin" | "user") => {
     try {
       await apiFetch(`/api/v1/admin/users/${targetUser.id}/role`, {
@@ -425,64 +650,34 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         show_bitdefender: tpl.show_bitdefender,
         show_backups: tpl.show_backups,
         executive_summary:
-          tpl.default_executive_summary !== undefined && tpl.default_executive_summary !== null
+          tpl.default_executive_summary && tpl.default_executive_summary.trim()
             ? tpl.default_executive_summary
             : prev.executive_summary,
       };
     });
-    notify(`Padrão "${tpl.name}" aplicado.`, "info");
+    notify(`Modelo "${tpl.name}" aplicado ao relatório.`, "info");
   };
 
-  const handleSaveTemplate = async () => {
-    if (!auditData || !isAdmin) return;
-
-    const trimmedName = newTplName.trim();
-    const activeTpl = selectedTemplateId
-      ? templates.find((t) => String(t.id) === selectedTemplateId)
-      : undefined;
-
-    if (!trimmedName && !activeTpl) {
-      notify("Informe um nome para salvar o novo padrão ou selecione um padrão existente.", "warning");
-      return;
-    }
-
-    const payload = {
-      name: trimmedName || activeTpl!.name,
-      show_glpi_tickets: auditData.show_glpi_tickets,
-      show_glpi_inventory: auditData.show_glpi_inventory,
-      show_provimento_cnj: auditData.show_provimento_cnj,
-      show_plantao_obito: auditData.show_plantao_obito,
-      show_bitdefender: auditData.show_bitdefender,
-      show_backups: auditData.show_backups,
-      letterhead_id: auditData.letterhead_id ?? null,
-      default_executive_summary: auditData.executive_summary,
-    };
-
+  const handleCreateTemplate = async (payload: {
+    name: string;
+    show_glpi_tickets: boolean;
+    show_glpi_inventory: boolean;
+    show_provimento_cnj: boolean;
+    show_plantao_obito: boolean;
+    show_bitdefender: boolean;
+    show_backups: boolean;
+    letterhead_id: number | null;
+    default_executive_summary: string;
+  }) => {
     try {
-      if (!trimmedName && activeTpl) {
-        const updated = await apiFetch<ExtendedReportTemplate>(
-          `/api/v1/templates/${activeTpl.id}`,
-          {
-            method: "PUT",
-            body: JSON.stringify(payload),
-          }
-        );
-        setTemplates((prev) => prev.map((t) => (t.id === activeTpl.id ? updated : t)));
-        setAuditData((prev) => (prev ? { ...prev, template_name: updated.name } : prev));
-        notify(`Padrão "${updated.name}" atualizado com timbrado e parecer!`, "success");
-      } else {
-        const saved = await apiFetch<ExtendedReportTemplate>("/api/v1/templates", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        setTemplates((prev) => [...prev, saved]);
-        setSelectedTemplateId(String(saved.id));
-        setAuditData((prev) => (prev ? { ...prev, template_name: saved.name } : prev));
-        setNewTplName("");
-        notify(`Novo padrão "${saved.name}" salvo!`, "success");
-      }
+      const saved = await apiFetch<ReportTemplate>("/api/v1/templates", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setTemplates((prev) => [...prev, saved]);
+      notify(`Modelo "${saved.name}" criado com sucesso!`, "success");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Erro ao salvar padrão.", "error");
+      notify(err instanceof Error ? err.message : "Erro ao criar modelo.", "error");
     }
   };
 
@@ -490,12 +685,18 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     tpl: ReportTemplate,
     updates: {
       name: string;
+      show_glpi_tickets: boolean;
+      show_glpi_inventory: boolean;
+      show_provimento_cnj: boolean;
+      show_plantao_obito: boolean;
+      show_bitdefender: boolean;
+      show_backups: boolean;
+      letterhead_id: number | null;
       default_executive_summary: string;
-      letterhead_id?: number | null;
     }
   ) => {
     try {
-      const updated = await apiFetch<ExtendedReportTemplate>(`/api/v1/templates/${tpl.id}`, {
+      const updated = await apiFetch<ReportTemplate>(`/api/v1/templates/${tpl.id}`, {
         method: "PUT",
         body: JSON.stringify(updates),
       });
@@ -509,7 +710,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     }
   };
 
-  const handleDeleteTemplate = async (tpl: ReportTemplate) => {
+  const handleDeleteTemplate = (tpl: ReportTemplate) => {
     setConfirmDialog({
       title: "Excluir Modelo de Relatório",
       message: `Deseja excluir definitivamente o modelo "${tpl.name}"?`,
@@ -549,7 +750,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     }
   };
 
-  const handleDeleteLetterhead = async (lh: PdfLetterhead) => {
+  const handleDeleteLetterhead = (lh: PdfLetterhead) => {
     setConfirmDialog({
       title: "Excluir Papel Timbrado",
       message: `Deseja excluir o papel timbrado "${lh.name}"?`,
@@ -607,75 +808,369 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const cnjTasks = auditData?.provimento_cnj?.tasks ?? [];
   const plantaoObitoList = auditData?.plantao_obito ?? [];
 
-  const navigateTo = (
-    target: "home" | "audit" | "schedules" | "history" | "admin",
-    navKey?: GlassyNavKey
-  ) => {
-    setTab(target);
-    setAccountMenuOpen(false);
-    if (navKey) {
-      setActiveHeaderNav(navKey);
-    } else if (target === "home") {
-      setActiveHeaderNav("home");
-    } else if (target === "audit") {
-      setActiveHeaderNav("audit");
-    } else if (target === "schedules") {
-      setActiveHeaderNav("schedules");
-    } else if (target === "admin") {
-      setActiveHeaderNav("admin");
+  const selectedClientHolder = useMemo(() => {
+    if (!selectedClientId) return null;
+    const client = clients.find((c) => String(c.id) === selectedClientId);
+    if (!client) return null;
+    if (client.client_account_id) {
+      const byId = clientAccounts.find((a) => a.id === client.client_account_id);
+      if (byId) return byId;
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+    return clientAccounts.find((a) => a.glpi_entity_id === client.glpi_entity_id) || null;
+  }, [selectedClientId, clients, clientAccounts]);
 
-  const handleGlassyNavClick = (key: GlassyNavKey) => {
-    if (key === "account") {
-      setAccountMenuOpen((prev) => !prev);
-      setActiveHeaderNav("account");
-      return;
+  const dynamicPdfSectionNumbers = useMemo(() => {
+    const map: Partial<Record<keyof AuditPayload, number>> = {};
+    if (!auditData) return map;
+    let counter = 0;
+    if (auditData.show_bitdefender && auditData.bitdefender_summary) {
+      counter += 1;
+      map.show_bitdefender = counter;
     }
-    setAccountMenuOpen(false);
-    setActiveHeaderNav(key);
-    if (key === "home") {
-      setTab("home");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } else if (key === "audit") {
-      setTab("audit");
-    } else if (key === "schedules") {
-      setTab("schedules");
-    } else if (key === "admin" && isAdmin) {
-      setTab("admin");
+    if (
+      auditData.show_backups &&
+      auditData.backup_summary &&
+      (auditData.backup_summary.active_channels?.length ?? 0) > 0
+    ) {
+      counter += 1;
+      map.show_backups = counter;
     }
-  };
+    if (auditData.show_glpi_tickets && auditData.glpi_summary) {
+      counter += 1;
+      map.show_glpi_tickets = counter;
+    }
+    if (auditData.show_provimento_cnj && auditData.provimento_cnj?.has_project) {
+      counter += 1;
+      map.show_provimento_cnj = counter;
+    }
+    return map;
+  }, [auditData]);
 
-  const glassyNavItems: { key: GlassyNavKey; label: string; icon: typeof Home }[] = [
-    { key: "home", label: "Início", icon: Home },
-    { key: "audit", label: "Estúdio", icon: FileText },
-    { key: "schedules", label: "Agendamentos", icon: Mail },
-    ...(isAdmin ? [{ key: "admin" as const, label: "Admin", icon: ShieldCheck }] : []),
-    { key: "account", label: "Conta", icon: UserIcon },
-  ];
-
-  const railItems: {
-    id: "home" | "audit" | "schedules" | "history" | "admin";
+  const primaryNavTabs: {
+    id: DashboardTabKey;
     label: string;
-    icon: typeof FileText;
+    icon: typeof Home;
     badge?: number;
   }[] = [
-    { id: "home", label: "Início (Softlan TI)", icon: Home },
-    { id: "audit", label: "Estúdio de Auditoria", icon: FileText },
-    { id: "schedules", label: "Agendamentos Gmail", icon: Mail },
-    { id: "history", label: "Histórico de PDFs", icon: History, badge: history.length },
-    ...(isAdmin ? [{ id: "admin" as const, label: "Administração", icon: ShieldCheck }] : []),
+    { id: "home", label: "Início", icon: Home },
+    { id: "audit", label: "Estúdio", icon: FileText },
+    { id: "schedules", label: "Agendamentos", icon: Mail },
+    { id: "history", label: "Histórico", icon: History, badge: history.length },
+    ...(isAdmin
+      ? [
+          {
+            id: "ecosystems" as const,
+            label: "Ecossistemas",
+            icon: Database,
+            badge: clients.length,
+          },
+          {
+            id: "accounts" as const,
+            label: "Titulares",
+            icon: Building2,
+            badge: clientAccounts.length,
+          },
+          {
+            id: "pdf-studio" as const,
+            label: "Personalizar PDF",
+            icon: FileImage,
+          },
+        ]
+      : []),
   ];
 
+  const adminNavItem = {
+    id: "admin" as DashboardTabKey,
+    label: "Admin",
+    icon: isAdmin ? ShieldCheck : UserCog,
+  };
+
+  const allNavTabs = [...primaryNavTabs, adminNavItem];
+
+  const quickSearchResults = useMemo(() => {
+    const term = normalizeSearch(quickSearchQuery);
+    const matchedTabs = allNavTabs.filter(
+      (t) => !term || normalizeSearch(t.label).includes(term)
+    );
+    const matchedClients = clients
+      .filter(
+        (c) =>
+          !term ||
+          normalizeSearch(`${c.display_name} ${c.glpi_entity_id} ${c.zabbix_host_slug || ""}`).includes(
+            term
+          )
+      )
+      .slice(0, 6);
+    return { matchedTabs, matchedClients };
+  }, [quickSearchQuery, clients, isAdmin, history.length, clientAccounts.length]);
+
   const sectionToggles: { key: keyof AuditPayload; label: string }[] = [
+    { key: "show_bitdefender", label: "Bitdefender EDR" },
+    { key: "show_backups", label: "Backups (Zabbix/B2)" },
     { key: "show_glpi_tickets", label: "Chamados GLPI" },
     { key: "show_plantao_obito", label: "Plantão do Óbito" },
     { key: "show_provimento_cnj", label: "Provimento CNJ" },
-    { key: "show_bitdefender", label: "Bitdefender EDR" },
-    { key: "show_backups", label: "Backups (Zabbix/B2)" },
-    { key: "show_glpi_inventory", label: "Inventário Unificado" },
+    { key: "show_glpi_inventory", label: "Anexo Inventário" },
   ];
+
+  const renderSidebarContent = (expanded: boolean, isMobile = false) => (
+    <div className="push-sidebar-surface h-full rounded-[26px] flex flex-col justify-between p-3.5 select-none">
+      {/* TOPO DA SIDEBAR (Marca contida sem sobreposição + Botão de Retração Push) */}
+      <div className="space-y-4 min-h-0 flex flex-col flex-1">
+        <div
+          className={`flex items-center ${
+            expanded ? "justify-between px-1 pt-0.5 gap-3" : "justify-center pt-0.5"
+          }`}
+        >
+          {expanded ? (
+            <button
+              type="button"
+              onClick={() => navigateTo("home")}
+              className="flex items-center text-left min-w-0 flex-1 overflow-hidden cursor-pointer group"
+            >
+              <div className="origin-left scale-[0.9] max-w-full overflow-hidden">
+                <SoftlanBrand subtitle="Monthly Audit" compact />
+              </div>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSidebarExpanded(true)}
+              aria-label="Expandir navegação lateral"
+              className="w-10 h-10 rounded-2xl border flex items-center justify-center theme-text-muted hover:text-[var(--accent)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <SidebarToggleGlyph className="w-4 h-4" />
+            </button>
+          )}
+
+          {expanded && (
+            <button
+              type="button"
+              onClick={() =>
+                isMobile ? setMobileSidebarOpen(false) : setSidebarExpanded(false)
+              }
+              aria-label="Recolher navegação lateral"
+              className="w-8 h-8 rounded-xl border flex items-center justify-center theme-text-muted hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer shrink-0"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              {isMobile ? (
+                <X className="w-4 h-4" />
+              ) : (
+                <SidebarToggleGlyph className="w-4 h-4" />
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* LISTA DE NAVEGAÇÃO PRINCIPAL */}
+        <nav
+          aria-label="Navegação lateral principal"
+          className="sidebar-nav-scroll flex-1 overflow-y-auto space-y-1 pr-0.5"
+        >
+          {primaryNavTabs.map((item) => {
+            const IconComp = item.icon;
+            const isActive = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateTo(item.id)}
+                aria-label={item.label}
+                className={`group relative w-full ${
+                  expanded ? "px-3.5 py-2.5 justify-between" : "h-11 justify-center"
+                } rounded-2xl flex items-center gap-3 text-xs font-semibold transition-all cursor-pointer ${
+                  isActive
+                    ? "theme-accent-bg shadow-lg font-bold"
+                    : "theme-text-muted hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <IconComp className="w-[18px] h-[18px] shrink-0" />
+                  {expanded && <span className="truncate">{item.label}</span>}
+                </div>
+
+                {expanded && typeof item.badge === "number" && item.badge > 0 && (
+                  <span
+                    className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[10px] font-mono font-bold flex items-center justify-center tabular-nums-strict shrink-0 ${
+                      isActive ? "bg-black/25 text-white" : "theme-pill theme-accent-text"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+
+                {!expanded && typeof item.badge === "number" && item.badge > 0 && (
+                  <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-[var(--accent)]" />
+                )}
+              </button>
+            );
+          })}
+
+          <div
+            className="my-2.5 border-t pt-2.5 space-y-1"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            {(() => {
+              const AdminIcon = adminNavItem.icon;
+              const isAdminActive = tab === "admin";
+              return (
+                <button
+                  type="button"
+                  onClick={() => navigateTo("admin")}
+                  aria-label="Admin"
+                  className={`w-full ${
+                    expanded ? "px-3.5 py-2.5 justify-start" : "h-11 justify-center"
+                  } rounded-2xl flex items-center gap-3 text-xs font-semibold transition-all cursor-pointer ${
+                    isAdminActive
+                      ? "theme-accent-bg shadow-lg font-bold"
+                      : "theme-text-muted hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  <AdminIcon className="w-[18px] h-[18px] shrink-0" />
+                  {expanded && <span className="truncate">Admin</span>}
+                </button>
+              );
+            })()}
+          </div>
+        </nav>
+      </div>
+
+      {/* BASE DA SIDEBAR */}
+      <div className="space-y-3 pt-2">
+        {expanded ? (
+          <div
+            className="p-3.5 rounded-2xl border theme-pill relative"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <div className="text-[11px] theme-text-muted font-medium">Parque Monitorado</div>
+            <div className="text-xl font-black tabular-nums-strict mt-0.5">
+              {clients.length}{" "}
+              <span className="text-xs font-semibold theme-text-muted">ecossistemas</span>
+            </div>
+            <div className="text-[10px] font-mono theme-text-muted mt-1 tabular-nums-strict">
+              {history.length} PDFs • Comp. {referenceMonth}
+            </div>
+
+            {!isMobile && (
+              <button
+                type="button"
+                onClick={() => setSidebarExpanded(false)}
+                aria-label="Recolher barra lateral"
+                className="absolute right-3 bottom-3 w-7 h-7 rounded-full border flex items-center justify-center theme-text-muted hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        ) : (
+          !isMobile && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setSidebarExpanded(true)}
+                aria-label="Expandir barra lateral"
+                className="w-9 h-9 rounded-full border flex items-center justify-center theme-text-muted hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <ChevronLeft className="w-4 h-4 rotate-180" />
+              </button>
+            </div>
+          )
+        )}
+
+        <div
+          ref={sidebarUserMenuRef}
+          className="relative pt-2.5 border-t"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <div
+            className={`flex items-center ${
+              expanded ? "justify-between px-1" : "justify-center"
+            } gap-2.5`}
+          >
+            <button
+              type="button"
+              onClick={() => setSidebarUserMenuOpen((prev) => !prev)}
+              aria-label="Opções da conta"
+              className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
+            >
+              {user.picture ? (
+                <img
+                  src={user.picture}
+                  alt={user.name}
+                  className="w-9 h-9 rounded-full object-cover shrink-0 border"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full theme-accent-bg flex items-center justify-center font-bold text-xs uppercase shrink-0 shadow">
+                  {user.name.slice(0, 2)}
+                </div>
+              )}
+
+              {expanded && (
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold truncate group-hover:text-[var(--accent)] transition">
+                    {user.name}
+                  </div>
+                  <div className="text-[10px] font-mono theme-text-muted truncate">
+                    {user.sub}
+                  </div>
+                </div>
+              )}
+            </button>
+
+            {expanded && (
+              <button
+                type="button"
+                onClick={() => setSidebarUserMenuOpen((prev) => !prev)}
+                aria-label="Menu do usuário"
+                className="w-8 h-8 rounded-full flex items-center justify-center theme-text-muted hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer shrink-0"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <AnimatePresence>
+            {sidebarUserMenuOpen && (
+              <motion.div
+                variants={inputPopoverVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                style={{
+                  backgroundColor: "var(--bg-surface-strong)",
+                  borderColor: "var(--border-subtle)",
+                }}
+                className={`absolute ${
+                  expanded ? "left-0 right-0 bottom-[calc(100%+8px)]" : "left-[calc(100%+12px)] bottom-0 w-56"
+                } rounded-2xl border shadow-2xl p-2 space-y-1 z-50`}
+              >
+                <button
+                  type="button"
+                  onClick={() => navigateTo("admin")}
+                  className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
+                >
+                  <UserCog className="w-4 h-4 theme-accent-text shrink-0" />
+                  Admin
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="ui-btn ui-btn-sm ui-btn-menu text-red-500"
+                >
+                  <LogOut className="w-4 h-4 shrink-0" />
+                  Encerrar Sessão
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="relative min-h-[100svh] w-full flex overflow-x-clip">
@@ -695,249 +1190,532 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
 
-      {/* SIDE NAV: ICON RAIL COMPACTO */}
+      {/* SIDEBAR DESKTOP NO MODELO PUSH (292px aberta / 84px recolhida) */}
       <aside
-        aria-label="Navegação lateral rápida"
-        className="hidden md:flex shrink-0 relative z-40 pl-3.5 py-4"
+        aria-label="Menu lateral"
+        style={{ width: sidebarExpanded ? 292 : 84 }}
+        className="push-sidebar-shell hidden md:block shrink-0 relative z-30 pl-3 py-3"
       >
-        <div className="squircle-card w-[68px] h-[calc(100svh-2rem)] sticky top-4 flex flex-col items-center justify-between py-4 px-2">
-          <div className="flex flex-col items-center gap-2.5 w-full">
-            {railItems.map((item) => {
-              const IconComp = item.icon;
-              const isActive = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => navigateTo(item.id)}
-                  title={item.label}
-                  aria-label={item.label}
-                  className={`group relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
-                    isActive
-                      ? "theme-accent-bg shadow-lg"
-                      : "theme-nav-inactive hover:bg-[var(--bg-hover)]"
-                  }`}
-                >
-                  <IconComp className="w-[18px] h-[18px]" />
-                  {typeof item.badge === "number" && item.badge > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent)] text-white text-[9px] font-mono font-bold flex items-center justify-center shadow">
-                      {item.badge}
-                    </span>
-                  )}
-                  <span
-                    style={{
-                      backgroundColor: "var(--bg-surface-strong)",
-                      borderColor: "var(--border-subtle)",
-                    }}
-                    className="pointer-events-none opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all absolute left-[calc(100%+12px)] whitespace-nowrap px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold theme-text-primary shadow-xl z-50"
-                  >
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Botão de Tema com Popover no Icon Rail */}
-          <div ref={themeMenuRef} className="relative flex flex-col items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setThemeMenuOpen((prev) => !prev)}
-              title="Alterar Aparência & Tema"
-              aria-label="Alterar Aparência & Tema"
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
-                themeMenuOpen ? "theme-accent-bg" : "theme-pill hover:opacity-90"
-              }`}
-            >
-              <Palette className="w-[18px] h-[18px]" />
-            </button>
-
-            <AnimatePresence>
-              {themeMenuOpen && (
-                <motion.div
-                  data-lenis-prevent
-                  initial={{ opacity: 0, x: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: -8, scale: 0.96 }}
-                  transition={{ duration: 0.16 }}
-                  style={{
-                    backgroundColor: "var(--bg-surface-strong)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                  className="absolute left-[calc(100%+14px)] bottom-0 w-56 rounded-2xl border shadow-2xl p-2 space-y-1 z-50 max-h-72 overflow-y-auto overscroll-contain"
-                >
-                  <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-widest theme-text-muted">
-                    Aparência &amp; Tema
-                  </div>
-                  {THEMES.map((t) => {
-                    const selected = t.value === theme;
-                    return (
-                      <button
-                        key={t.value}
-                        type="button"
-                        onClick={() => handleThemeChange(t.value)}
-                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer ${
-                          selected ? "bg-[var(--bg-hover)] font-bold" : "hover:bg-[var(--bg-hover)]"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate">{t.label}</div>
-                          {t.sublabel && (
-                            <div className="text-[10px] theme-text-muted truncate">
-                              {t.sublabel}
-                            </div>
-                          )}
-                        </div>
-                        {selected && <Check className="w-3.5 h-3.5 theme-accent-text shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+        <div className="sticky top-3 h-[calc(100svh-1.5rem)]">
+          {renderSidebarContent(sidebarExpanded, false)}
         </div>
       </aside>
 
+      {/* DRAWER MOBILE (< 768px) */}
+      <AnimatePresence>
+        {mobileSidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMobileSidebarOpen(false);
+            }}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm md:hidden p-3"
+          >
+            <motion.div
+              initial={{ x: -292 }}
+              animate={{ x: 0 }}
+              exit={{ x: -292 }}
+              transition={SOFTLAN_SPRING}
+              className="w-[292px] h-full"
+            >
+              {renderSidebarContent(true, true)}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ÁREA PRINCIPAL EMPURRADA PELA SIDEBAR */}
       <div className="flex-1 min-w-0 flex flex-col justify-between relative z-10 min-h-[100svh]">
         <div className="w-full">
-          {/* TOP BAR: MARCA À ESQUERDA + GLASSY NAVIGATION TAB NO CANTO SUPERIOR DIREITO */}
-          <header className="sticky top-0 z-40 w-full px-[var(--gutter-inline)] pt-4 pb-1 flex flex-wrap items-center justify-between gap-4">
-            <button
-              type="button"
-              onClick={() => navigateTo("home", "home")}
-              className="squircle-card interactive-card px-4 py-2.5 flex items-center gap-3 cursor-pointer"
-              title="Voltar para a página inicial"
-            >
-              <SoftlanBrand subtitle="Monthly Audit" compact />
-            </button>
-
-            <div ref={accountMenuRef} className="relative ml-auto">
-              <nav
-                aria-label="Navegação principal"
-                className="glassy-nav-dock rounded-2xl px-1.5 py-1 flex items-center gap-1"
+          {/* HEADER SUPERIOR LIMPO (Sem dock redundante e sem botões + / avião de papel) */}
+          <header className="sticky top-0 z-40 w-full px-[var(--gutter-inline)] pt-3.5 pb-1.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 md:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                aria-label="Abrir navegação"
+                className="header-utility-circle h-10 w-10 flex items-center justify-center cursor-pointer shrink-0"
               >
-                {glassyNavItems.map((item) => {
-                  const IconComp = item.icon;
-                  const isActive =
-                    (item.key === "account" && accountMenuOpen) ||
-                    (item.key !== "account" && !accountMenuOpen && activeHeaderNav === item.key);
+                <Menu className="w-4 h-4" />
+              </button>
+            </div>
 
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => handleGlassyNavClick(item.key)}
-                      title={item.label}
-                      aria-label={item.label}
-                      className={`relative px-3.5 py-2.5 rounded-xl flex items-center justify-center transition-colors cursor-pointer overflow-hidden ${
-                        isActive
-                          ? "text-[var(--accent)]"
-                          : "theme-text-muted hover:text-[var(--text-primary)]"
-                      }`}
+            {/* CLUSTER DIREITO DO HEADER: Busca Rápida + Aparência + Notificações + Conta */}
+            <div className="flex items-center gap-2 ml-auto">
+              <div ref={quickSearchRef} className="relative hidden sm:block">
+                <div
+                  onClick={() => {
+                    setQuickSearchOpen(true);
+                    window.setTimeout(() => quickSearchInputRef.current?.focus(), 20);
+                  }}
+                  className="header-pill-dock rounded-full h-10 px-3.5 flex items-center gap-2.5 w-56 md:w-64 xl:w-72 cursor-text"
+                >
+                  <Search className="w-3.5 h-3.5 theme-text-muted shrink-0" />
+                  <input
+                    ref={quickSearchInputRef}
+                    type="text"
+                    value={quickSearchQuery}
+                    onFocus={() => setQuickSearchOpen(true)}
+                    onChange={(e) => {
+                      setQuickSearchQuery(e.target.value);
+                      setQuickSearchOpen(true);
+                    }}
+                    placeholder="Buscar clientes, abas..."
+                    className="bg-transparent border-none outline-none text-xs w-full theme-text-primary placeholder:text-[var(--text-muted)]"
+                  />
+                  <kbd
+                    className="px-1.5 py-0.5 rounded-md border text-[10px] font-mono theme-text-muted shrink-0"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  >
+                    ⌘K
+                  </kbd>
+                </div>
+
+                <AnimatePresence>
+                  {quickSearchOpen && (
+                    <motion.div
+                      data-lenis-prevent
+                      variants={inputPopoverVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      style={{
+                        backgroundColor: "var(--bg-surface-strong)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                      className="absolute right-0 mt-2 w-80 rounded-2xl border shadow-2xl p-2.5 space-y-2 z-50 max-h-80 overflow-y-auto overscroll-contain"
                     >
-                      {isActive && (
+                      <div className="px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider theme-text-muted">
+                        Navegar para Aba
+                      </div>
+                      <div className="space-y-0.5">
+                        {quickSearchResults.matchedTabs.map((t) => {
+                          const IconComp = t.icon;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => {
+                                setQuickSearchQuery("");
+                                navigateTo(t.id);
+                              }}
+                              className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between text-xs hover:bg-[var(--bg-hover)] transition cursor-pointer"
+                            >
+                              <span className="flex items-center gap-2 font-semibold">
+                                <IconComp className="w-3.5 h-3.5 theme-accent-text" />
+                                {t.label}
+                              </span>
+                              <ArrowRight className="w-3 h-3 theme-text-muted" />
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {quickSearchResults.matchedClients.length > 0 && (
                         <>
-                          <motion.span
-                            layoutId="glassy-nav-light-bar"
-                            transition={SOFTLAN_SPRING}
-                            className="nav-top-light-bar absolute top-0 left-2.5 right-2.5 h-[2.5px] rounded-full"
-                          />
-                          <motion.span
-                            layoutId="glassy-nav-light-cone"
-                            transition={SOFTLAN_SPRING}
-                            className="nav-top-light-cone pointer-events-none absolute inset-0"
-                          />
+                          <div
+                            className="px-2 pt-2 border-t text-[10px] font-mono uppercase tracking-wider theme-text-muted"
+                            style={{ borderColor: "var(--border-subtle)" }}
+                          >
+                            Clientes Mapeados
+                          </div>
+                          <div className="space-y-0.5">
+                            {quickSearchResults.matchedClients.map((c) => (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedClientId(String(c.id));
+                                  setQuickSearchQuery("");
+                                  navigateTo("audit");
+                                }}
+                                className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between text-xs hover:bg-[var(--bg-hover)] transition cursor-pointer text-left"
+                              >
+                                <span className="truncate font-medium">{c.display_name}</span>
+                                <span className="text-[10px] font-mono theme-text-muted shrink-0 ml-2">
+                                  #{c.glpi_entity_id}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
                         </>
                       )}
-                      <IconComp className="w-[18px] h-[18px] relative z-10" />
-                    </button>
-                  );
-                })}
-              </nav>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
 
-              <AnimatePresence>
-                {accountMenuOpen && (
-                  <motion.div
-                    variants={inputPopoverVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    style={{
-                      backgroundColor: "var(--bg-surface-strong)",
-                      borderColor: "var(--border-subtle)",
-                    }}
-                    className="absolute right-0 mt-1 w-64 rounded-2xl border shadow-2xl p-3 space-y-2 z-50 theme-text-primary"
-                  >
-                    <div
-                      className="px-2 py-1.5 border-b flex items-center gap-2.5"
-                      style={{ borderColor: "var(--border-subtle)" }}
+              <span
+                aria-hidden="true"
+                className="hidden sm:block h-5 w-px mx-0.5 shrink-0"
+                style={{ backgroundColor: "var(--border-subtle)" }}
+              />
+
+              {/* Ícone de Aparência / Tema */}
+              <div ref={themeMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setThemeMenuOpen((prev) => !prev)}
+                  aria-label="Alterar tema visual"
+                  className={`group header-utility-circle h-10 w-10 flex items-center justify-center cursor-pointer ${
+                    themeMenuOpen ? "theme-accent-text" : "theme-text-muted"
+                  }`}
+                >
+                  <Sun className="w-[18px] h-[18px]" />
+                  {!themeMenuOpen && <span className="header-pill-tooltip">Aparência</span>}
+                </button>
+
+                <AnimatePresence>
+                  {themeMenuOpen && (
+                    <motion.div
+                      data-lenis-prevent
+                      variants={inputPopoverVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      style={{
+                        backgroundColor: "var(--bg-surface-strong)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                      className="absolute right-0 mt-2 w-56 rounded-2xl border shadow-2xl p-2 space-y-1 z-50 max-h-72 overflow-y-auto overscroll-contain"
                     >
-                      <div className="w-8 h-8 rounded-full theme-accent-bg flex items-center justify-center font-bold text-xs uppercase shrink-0">
-                        {user.name.slice(0, 2)}
+                      <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-widest theme-text-muted">
+                        Aparência &amp; Tema
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">{user.name}</div>
-                        <div className="text-[10px] font-mono theme-text-muted flex items-center gap-1 truncate">
-                          {isAdmin ? (
-                            <>
-                              <Crown className="w-3 h-3 theme-accent-text shrink-0" /> Administrador
-                            </>
-                          ) : (
-                            <>
-                              <UserIcon className="w-3 h-3 shrink-0" /> Analista Emissor
-                            </>
-                          )}
+                      {THEMES.map((t) => {
+                        const selected = t.value === theme;
+                        return (
+                          <button
+                            key={t.value}
+                            type="button"
+                            onClick={() => handleThemeChange(t.value)}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer ${
+                              selected
+                                ? "bg-[var(--bg-hover)] font-bold"
+                                : "hover:bg-[var(--bg-hover)]"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate">{t.label}</div>
+                              {t.sublabel && (
+                                <div className="text-[10px] theme-text-muted truncate">
+                                  {t.sublabel}
+                                </div>
+                              )}
+                            </div>
+                            {selected && (
+                              <Check className="w-3.5 h-3.5 theme-accent-text shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Sino de Status Operacional */}
+              <div ref={bellMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBellMenuOpen((prev) => !prev)}
+                  aria-label="Status de integrações"
+                  className="group header-utility-circle h-10 w-10 flex items-center justify-center cursor-pointer theme-text-muted"
+                >
+                  <Bell className="w-[18px] h-[18px]" />
+                  <span
+                    className={`absolute top-2 right-2.5 w-2 h-2 rounded-full ${
+                      gmail?.connected ? "bg-emerald-400" : "bg-amber-400"
+                    }`}
+                  />
+                  {!bellMenuOpen && <span className="header-pill-tooltip">Notificações</span>}
+                </button>
+
+                <AnimatePresence>
+                  {bellMenuOpen && (
+                    <motion.div
+                      variants={inputPopoverVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      style={{
+                        backgroundColor: "var(--bg-surface-strong)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                      className="absolute right-0 mt-2 w-72 rounded-2xl border shadow-2xl p-3.5 space-y-3 z-50 text-xs"
+                    >
+                      <div className="font-bold flex items-center justify-between">
+                        <span>Status Operacional</span>
+                        <span className="text-[10px] font-mono theme-text-muted">
+                          {referenceMonth}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl theme-pill flex items-center justify-between gap-2">
+                        <span className="theme-text-muted">Gmail OAuth</span>
+                        {gmail?.connected ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Conectado
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => navigateTo("admin")}
+                            className="text-amber-400 font-bold hover:underline cursor-pointer"
+                          >
+                            Conectar em Admin →
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] font-mono theme-text-muted px-1">
+                        <span>PDFs Arquivados:</span>
+                        <strong className="theme-text-primary">{history.length}</strong>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Avatar Circular do Usuário */}
+              <div ref={accountMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((prev) => !prev)}
+                  aria-label="Conta do usuário"
+                  className="h-10 w-10 rounded-full flex items-center justify-center font-bold text-xs uppercase cursor-pointer transition shadow-md border hover:scale-[1.03]"
+                  style={{
+                    backgroundColor:
+                      "color-mix(in oklch, var(--accent) 24%, var(--bg-surface-strong))",
+                    borderColor: "var(--border-strong)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  {user.picture ? (
+                    <img
+                      src={user.picture}
+                      alt={user.name}
+                      className="w-full h-full rounded-full object-cover"
+                    />
+                  ) : (
+                    user.name.slice(0, 2)
+                  )}
+                </button>
+
+                <AnimatePresence>
+                  {accountMenuOpen && (
+                    <motion.div
+                      variants={inputPopoverVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      style={{
+                        backgroundColor: "var(--bg-surface-strong)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                      className="absolute right-0 mt-2 w-64 rounded-2xl border shadow-2xl p-3 space-y-1.5 z-50 theme-text-primary"
+                    >
+                      <div
+                        className="px-2 py-1.5 mb-1 border-b flex items-center gap-2.5"
+                        style={{ borderColor: "var(--border-subtle)" }}
+                      >
+                        <div className="w-8 h-8 rounded-full theme-accent-bg flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                          {user.name.slice(0, 2)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{user.name}</div>
+                          <div className="text-[10px] font-mono theme-text-muted flex items-center gap-1 truncate">
+                            {isAdmin ? (
+                              <>
+                                <Crown className="w-3 h-3 theme-accent-text shrink-0" />{" "}
+                                Administrador
+                              </>
+                            ) : (
+                              <>
+                                <UserIcon className="w-3 h-3 shrink-0" /> Analista Emissor
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => navigateTo("history")}
-                      className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
-                    >
-                      <History className="w-4 h-4 theme-accent-text shrink-0" />
-                      Histórico de PDFs ({history.length})
-                    </button>
-
-                    {isAdmin && (
                       <button
                         type="button"
-                        onClick={() => navigateTo("admin", "admin")}
+                        onClick={() => navigateTo("admin")}
                         className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
                       >
                         <UserCog className="w-4 h-4 theme-accent-text shrink-0" />
-                        Gerenciar Ecossistemas &amp; Usuários
+                        Admin
                       </button>
-                    )}
 
-                    <button
-                      type="button"
-                      onClick={onLogout}
-                      className="ui-btn ui-btn-sm ui-btn-menu text-red-500 hover:bg-red-500/15"
-                    >
-                      <LogOut className="w-4 h-4 shrink-0" />
-                      Encerrar Sessão
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo("history")}
+                        className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
+                      >
+                        <History className="w-4 h-4 theme-accent-text shrink-0" />
+                        Histórico ({history.length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={onLogout}
+                        className="ui-btn ui-btn-sm ui-btn-menu text-red-500"
+                      >
+                        <LogOut className="w-4 h-4 shrink-0" />
+                        Encerrar Sessão
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </header>
 
           <main ref={mainContentRef} className="w-full px-[var(--gutter-inline)] py-5">
             <AnimatePresence mode="wait">
               {tab === "home" && (
-                <HomeTab
-                  userName={user.name}
-                  clientsCount={clients.length}
-                  historyCount={history.length}
-                  templatesCount={templates.length}
-                  isAdmin={isAdmin}
-                  onNavigate={(target) => navigateTo(target)}
-                />
+                <motion.div
+                  key="tab-home-wrapper"
+                  variants={pageTransitionVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  className="space-y-6 w-full"
+                >
+                  <HomeTab
+                    userName={user.name}
+                    clientsCount={clients.length}
+                    historyCount={history.length}
+                    templatesCount={templates.length}
+                    isAdmin={isAdmin}
+                    onNavigate={(target) =>
+                      navigateTo(target === "admin" ? "ecosystems" : target)
+                    }
+                  />
+
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-xs font-mono uppercase tracking-widest theme-text-muted">
+                        Módulos de Gestão &amp; Operação
+                      </h2>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                      {isAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => navigateTo("ecosystems")}
+                            className="squircle-card scroll-card interactive-card p-5 text-left flex flex-col justify-between gap-3 cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between">
+                              <SuperellipseTile size="sm" tone="accent">
+                                <Database className="w-5 h-5 theme-accent-text" />
+                              </SuperellipseTile>
+                              <span className="text-xs font-mono font-bold theme-accent-text tabular-nums-strict">
+                                {clients.length} ativos
+                              </span>
+                            </div>
+                            <div>
+                              <h3 className="text-sm font-bold flex items-center gap-1.5">
+                                Ecossistemas <ArrowRight className="w-3.5 h-3.5 theme-accent-text" />
+                              </h3>
+                              <p className="text-xs theme-text-muted mt-1 leading-relaxed">
+                                Gestão centralizada de vínculos entre GLPI, Bitdefender, Zabbix e
+                                Titular.
+                              </p>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => navigateTo("accounts")}
+                            className="squircle-card scroll-card interactive-card p-5 text-left flex flex-col justify-between gap-3 cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between">
+                              <SuperellipseTile size="sm" tone="emerald">
+                                <Building2 className="w-5 h-5 text-emerald-500" />
+                              </SuperellipseTile>
+                              <span className="text-xs font-mono font-bold text-emerald-500 tabular-nums-strict">
+                                {clientAccounts.length} titulares
+                              </span>
+                            </div>
+                            <div>
+                              <h3 className="text-sm font-bold flex items-center gap-1.5">
+                                Titulares &amp; Contas{" "}
+                                <ArrowRight className="w-3.5 h-3.5 text-emerald-500" />
+                              </h3>
+                              <p className="text-xs theme-text-muted mt-1 leading-relaxed">
+                                Classe, Titular, múltiplos e-mails, CNS, CPF/CNPJ e importação
+                                automática do chamado GLPI.
+                              </p>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => navigateTo("pdf-studio")}
+                            className="squircle-card scroll-card interactive-card p-5 text-left flex flex-col justify-between gap-3 cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between">
+                              <SuperellipseTile size="sm" tone="sky">
+                                <FileImage className="w-5 h-5 text-sky-400" />
+                              </SuperellipseTile>
+                              <span className="text-xs font-mono font-bold text-sky-400 tabular-nums-strict">
+                                {templates.length} modelos • {letterheads.length} timbrados
+                              </span>
+                            </div>
+                            <div>
+                              <h3 className="text-sm font-bold flex items-center gap-1.5">
+                                Personalizar PDF{" "}
+                                <ArrowRight className="w-3.5 h-3.5 text-sky-400" />
+                              </h3>
+                              <p className="text-xs theme-text-muted mt-1 leading-relaxed">
+                                Modelos de relatório, parecer executivo padrão e papéis timbrados A4
+                                com pré-visualização.
+                              </p>
+                            </div>
+                          </button>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => navigateTo("admin")}
+                        className="squircle-card scroll-card interactive-card p-5 text-left flex flex-col justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between">
+                          <SuperellipseTile size="sm" tone="accent">
+                            <ShieldCheck className="w-5 h-5 theme-accent-text" />
+                          </SuperellipseTile>
+                          <span
+                            className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full ${
+                              gmail?.connected
+                                ? "bg-emerald-500/15 text-emerald-400"
+                                : "bg-amber-500/15 text-amber-400"
+                            }`}
+                          >
+                            {gmail?.connected ? "Gmail Ativo" : "Conectar Gmail"}
+                          </span>
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold flex items-center gap-1.5">
+                            Admin <ArrowRight className="w-3.5 h-3.5 theme-accent-text" />
+                          </h3>
+                          <p className="text-xs theme-text-muted mt-1 leading-relaxed">
+                            Vínculo OAuth do Gmail, cartão de assinatura corporativa e permissões de
+                            usuários.
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+                  </section>
+                </motion.div>
               )}
+
               {tab === "audit" && (
                 <motion.div
                   key="tab-audit"
@@ -947,47 +1725,78 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   exit="exit"
                   className="space-y-5 w-full"
                 >
-                  {/* Barra de Seleção de Cliente e Competência (z-30 acima da barra de composição) */}
-                  <section className="squircle-card p-5 grid md:grid-cols-12 gap-4 items-end relative z-30">
-                    <div className="md:col-span-5">
-                      <label className="block text-[11px] font-mono uppercase tracking-wider theme-text-muted mb-2">
-                        Cliente / Serventia Mapeada
-                      </label>
-                      <AnimatedSelect
-                        value={selectedClientId}
-                        onChange={setSelectedClientId}
-                        placeholder="Selecione o cliente para auditar..."
-                        options={clients.map((c) => ({
-                          value: String(c.id),
-                          label: c.display_name,
-                          sublabel: `GLPI #${c.glpi_entity_id}${
-                            c.zabbix_host_slug ? ` • Zabbix: ${c.zabbix_host_slug}` : ""
-                          }`,
-                        }))}
-                      />
+                  <section className="squircle-card p-5 space-y-3 relative z-30">
+                    <div className="grid md:grid-cols-12 gap-4 items-end">
+                      <div className="md:col-span-5">
+                        <label className="block text-[11px] font-mono uppercase tracking-wider theme-text-muted mb-2">
+                          Cliente / Serventia Mapeada
+                        </label>
+                        <AnimatedSelect
+                          value={selectedClientId}
+                          onChange={setSelectedClientId}
+                          placeholder="Selecione o cliente para auditar..."
+                          options={clients.map((c) => ({
+                            value: String(c.id),
+                            label: c.display_name,
+                            sublabel: `GLPI #${c.glpi_entity_id}${
+                              c.zabbix_host_slug ? ` • Zabbix: ${c.zabbix_host_slug}` : ""
+                            }`,
+                          }))}
+                        />
+                      </div>
+
+                      <div className="md:col-span-3">
+                        <label className="block text-[11px] font-mono uppercase tracking-wider theme-text-muted mb-2">
+                          Competência (Mês/Ano)
+                        </label>
+                        <MonthYearPicker value={referenceMonth} onChange={setReferenceMonth} />
+                      </div>
+
+                      <div className="md:col-span-4 flex gap-3">
+                        <button
+                          type="button"
+                          disabled={!selectedClientId || collecting}
+                          onClick={handleCollect}
+                          className="flex-1 ui-btn theme-accent-bg"
+                        >
+                          <RefreshCw className={`w-4 h-4 ${collecting ? "animate-spin" : ""}`} />
+                          {collecting ? "Coletando APIs..." : "Coletar Dados"}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="md:col-span-3">
-                      <label className="block text-[11px] font-mono uppercase tracking-wider theme-text-muted mb-2">
-                        Competência (Mês/Ano)
-                      </label>
-                      <MonthYearPicker value={referenceMonth} onChange={setReferenceMonth} />
-                    </div>
-
-                    <div className="md:col-span-4 flex gap-3">
-                      <button
-                        type="button"
-                        disabled={!selectedClientId || collecting}
-                        onClick={handleCollect}
-                        className="flex-1 ui-btn theme-accent-bg"
+                    {selectedClientHolder && (
+                      <div
+                        className="pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
+                        style={{ borderColor: "var(--border-subtle)" }}
                       >
-                        <RefreshCw className={`w-4 h-4 ${collecting ? "animate-spin" : ""}`} />
-                        {collecting ? "Coletando APIs..." : "Coletar Dados"}
-                      </button>
-                    </div>
+                        <span className="inline-flex items-center gap-2 theme-text-muted">
+                          <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                          Titular:{" "}
+                          <strong className="theme-text-primary">
+                            {selectedClientHolder.holder_name}
+                          </strong>{" "}
+                          ({selectedClientHolder.registry_class})
+                          {selectedClientHolder.cns_code
+                            ? ` • CNS ${selectedClientHolder.cns_code}`
+                            : ""}
+                        </span>
+                        {selectedClientHolder.emails.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setScheduleTargetClientId(selectedClientId);
+                              navigateTo("schedules");
+                            }}
+                            className="font-semibold theme-accent-text hover:underline cursor-pointer"
+                          >
+                            Agendar envio ({selectedClientHolder.emails[0]}) →
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </section>
 
-                  {/* Skeleton Estrutural Animado durante a Coleta */}
                   {collecting ? (
                     <div className="space-y-5" aria-busy="true" aria-label="Consolidando telemetria">
                       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -1016,11 +1825,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={() => navigateTo("admin", "admin")}
+                          onClick={() => navigateTo("ecosystems")}
                           className="ui-btn theme-accent-bg"
                         >
                           <Plus className="w-4 h-4" />
-                          Ir para Administração e Vincular Cliente
+                          Ir para Ecossistemas e Vincular Cliente
                         </button>
                       )}
                     </div>
@@ -1044,7 +1853,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                       animate={{ opacity: 1, y: 0 }}
                       className="space-y-5 relative z-10"
                     >
-                      {/* Barra Horizontal Compacta: Seções do PDF + Template + Timbrado + Exportação */}
                       <section className="squircle-card scroll-card p-4 sm:p-5 space-y-4 relative z-20">
                         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -1054,8 +1862,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 Composição do Relatório PDF ({auditData.client_name})
                               </h2>
                               <p className="text-[11px] theme-text-muted">
-                                Ative ou oculte blocos do PDF, selecione o padrão/timbrado e baixe o
-                                documento oficial assinado.
+                                Os blocos selecionados abaixo são numerados sequencialmente (1, 2,
+                                3...) no PDF mantendo a ordem oficial.
                               </p>
                             </div>
                           </div>
@@ -1066,9 +1874,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 value={selectedTemplateId}
                                 onChange={applyTemplate}
                                 searchable={false}
-                                placeholder="Aplicar padrão salvo..."
+                                placeholder="Aplicar modelo salvo..."
                                 options={[
-                                  { value: "", label: "Sem padrão (Manual)" },
+                                  { value: "", label: "Sem modelo (Manual)" },
                                   ...templates.map((t) => ({
                                     value: String(t.id),
                                     label: t.name,
@@ -1101,34 +1909,14 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                             </div>
 
                             {isAdmin && (
-                              <div className="flex items-center gap-2 w-full sm:w-auto">
-                                <input
-                                  type="text"
-                                  value={newTplName}
-                                  onChange={(e) => setNewTplName(e.target.value)}
-                                  placeholder={
-                                    selectedTemplateId
-                                      ? "Novo nome (ou salve atual)..."
-                                      : "Novo padrão..."
-                                  }
-                                  className="ui-control flex-1 sm:w-44"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={handleSaveTemplate}
-                                  className="ui-btn ui-btn-secondary px-3 shrink-0"
-                                  title={
-                                    newTplName.trim()
-                                      ? "Salvar como novo padrão"
-                                      : selectedTemplateId
-                                        ? "Atualizar padrão selecionado"
-                                        : "Salvar padrão"
-                                  }
-                                  aria-label="Salvar padrão de relatório"
-                                >
-                                  <BookmarkPlus className="w-4 h-4 theme-accent-text" />
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => navigateTo("pdf-studio")}
+                                className="ui-btn ui-btn-secondary"
+                              >
+                                <FileImage className="w-4 h-4 theme-accent-text" />
+                                Personalizar PDF
+                              </button>
                             )}
 
                             <button
@@ -1143,13 +1931,13 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </div>
                         </div>
 
-                        {/* Pílulas Interativas de Seções do PDF */}
                         <div
                           className="flex flex-wrap items-center gap-2 pt-3 border-t"
                           style={{ borderColor: "var(--border-subtle)" }}
                         >
                           {sectionToggles.map((toggle) => {
                             const active = Boolean(auditData[toggle.key]);
+                            const sectionNum = dynamicPdfSectionNumbers[toggle.key];
                             return (
                               <button
                                 key={toggle.key}
@@ -1165,11 +1953,17 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                     : "ui-btn-secondary opacity-75 hover:opacity-100"
                                 }`}
                               >
-                                <span
-                                  className={`w-2 h-2 rounded-full ${
-                                    active ? "bg-white" : "bg-current opacity-40"
-                                  }`}
-                                />
+                                {sectionNum ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-black/25 font-mono text-[10px] font-black tabular-nums-strict">
+                                    {sectionNum}.
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={`w-2 h-2 rounded-full ${
+                                      active ? "bg-white" : "bg-current opacity-40"
+                                    }`}
+                                  />
+                                )}
                                 {toggle.label}
                               </button>
                             );
@@ -1177,7 +1971,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         </div>
                       </section>
 
-                      {/* KPIs Executivos em 4 Colunas Balanceadas (Full-Width) */}
                       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 relative z-10">
                         <div className="squircle-card scroll-card interactive-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
@@ -1228,7 +2021,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
 
                         <div className="squircle-card scroll-card interactive-card p-5 flex flex-col justify-between">
                           <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
-                            <span className="font-mono uppercase">SLA Backups (30d)</span>
+                            <span className="font-mono uppercase">SLA Backups (Mês)</span>
                             <SuperellipseTile size="sm" tone="sky">
                               <IconBackupVault className="w-5 h-5" />
                             </SuperellipseTile>
@@ -1265,7 +2058,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         </div>
                       </section>
 
-                      {/* Abas Rápidas de Foco */}
                       <div className="flex flex-wrap items-center gap-2">
                         {[
                           { id: "all", label: "Visão Completa (Bento Grid)", icon: LayoutGrid },
@@ -1299,7 +2091,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         })}
                       </div>
 
-                      {/* Bento Row 2: Parecer Executivo + Provimento CNJ / Plantão Óbito */}
                       {(auditSubView === "all" || auditSubView === "executive") && (
                         <div className="grid xl:grid-cols-12 gap-5 items-stretch">
                           <div
@@ -1353,11 +2144,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                       className="space-y-2 max-h-64 overflow-y-auto overscroll-contain pr-1"
                                     >
                                       {cnjTasks.map((task) => {
-                                        const taskMeta = task as typeof task & {
-                                          completed_date?: string;
-                                        };
                                         const doneDate = formatTaskDayMonth(
-                                          taskMeta.completed_date || task.date
+                                          task.completed_date || task.date
                                         );
                                         return (
                                           <div
@@ -1367,7 +2155,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                             <span className="leading-snug">{task.title}</span>
                                             <span
                                               className={`inline-flex items-center gap-1.5 font-semibold shrink-0 tabular-nums-strict ${
-                                                task.completed ? "text-emerald-500" : "text-amber-500"
+                                                task.completed
+                                                  ? "text-emerald-500"
+                                                  : "text-amber-500"
                                               }`}
                                             >
                                               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1430,7 +2220,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         </div>
                       )}
 
-                      {/* Bento Row 3: Telemetria de Backups & Continuidade (Full-Width) */}
                       {(auditSubView === "all" || auditSubView === "backups") &&
                         auditData.show_backups &&
                         auditData.backup_summary &&
@@ -1544,7 +2333,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                           </section>
                         )}
 
-                      {/* Bento Row 4: Inventário Unificado & Telemetria Bitdefender (Full-Width) */}
                       {(auditSubView === "all" || auditSubView === "assets") &&
                         (auditData.show_glpi_inventory || auditData.show_bitdefender) &&
                         (auditData.unified_assets?.length ?? 0) > 0 && (
@@ -1602,7 +2390,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               </div>
                             </div>
 
-                            {/* Visualização Mobile/Tablet (< 768px) */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:hidden">
                               {filteredUnifiedAssets.map((asset) => {
                                 const serverType = isServerAsset(asset.hostname, asset.os);
@@ -1663,7 +2450,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                               })}
                             </div>
 
-                            {/* Visualização Desktop (>= 768px) */}
                             <div className="hidden md:block overflow-x-auto">
                               <table className="w-full text-left text-xs">
                                 <thead
@@ -1762,8 +2548,13 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               {tab === "schedules" && (
                 <SchedulesTab
                   clients={clients}
+                  clientAccounts={clientAccounts}
                   templates={templates}
                   letterheads={letterheads}
+                  gmail={gmail}
+                  preselectedClientId={scheduleTargetClientId}
+                  onClearPreselectedClient={() => setScheduleTargetClientId(null)}
+                  onOpenGmailSettings={() => navigateTo("admin")}
                   onNotify={notify}
                   onBusyChange={setExporting}
                 />
@@ -1772,6 +2563,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               {tab === "history" && (
                 <HistoryTab
                   history={history}
+                  clients={clients}
+                  clientAccounts={clientAccounts}
                   isAdmin={isAdmin}
                   defaultMonth={referenceMonth}
                   onDeleteHistory={handleDeleteHistory}
@@ -1779,15 +2572,21 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 />
               )}
 
-              {tab === "admin" && isAdmin && (
-                <AdminTab
+              {tab === "ecosystems" && isAdmin && (
+                <EcosystemsTab
                   clients={clients}
-                  templates={templates}
-                  letterheads={letterheads}
-                  managedUsers={managedUsers}
+                  clientAccounts={clientAccounts}
                   onOpenAudit={(clientId) => {
                     setSelectedClientId(clientId);
-                    navigateTo("audit", "audit");
+                    navigateTo("audit");
+                  }}
+                  onOpenScheduleForClient={(clientId) => {
+                    setScheduleTargetClientId(clientId);
+                    navigateTo("schedules");
+                  }}
+                  onOpenCreateAccountForClient={(client) => {
+                    setAccountTargetClient(client);
+                    navigateTo("accounts");
                   }}
                   onCreateClient={() => {
                     setEditingClient(null);
@@ -1798,10 +2597,48 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                     setModalOpen(true);
                   }}
                   onDeleteClient={handleDeleteEcosystem}
+                />
+              )}
+
+              {tab === "accounts" && isAdmin && (
+                <ClientAccountsTab
+                  clients={clients}
+                  clientAccounts={clientAccounts}
+                  preselectedClient={accountTargetClient}
+                  onClearPreselectedClient={() => setAccountTargetClient(null)}
+                  onAccountSaved={handleAccountSaved}
+                  onDeleteAccount={handleDeleteAccount}
+                  onSendToAccount={(clientId) => {
+                    setScheduleTargetClientId(clientId);
+                    navigateTo("schedules");
+                  }}
+                  onNotify={notify}
+                />
+              )}
+
+              {tab === "pdf-studio" && isAdmin && (
+                <PdfCustomizationTab
+                  templates={templates}
+                  letterheads={letterheads}
+                  onCreateTemplate={handleCreateTemplate}
                   onUpdateTemplate={handleUpdateTemplate}
                   onDeleteTemplate={handleDeleteTemplate}
                   onCreateLetterhead={handleCreateLetterhead}
                   onDeleteLetterhead={handleDeleteLetterhead}
+                  onNotify={notify}
+                />
+              )}
+
+              {tab === "admin" && (
+                <AdminTab
+                  user={user}
+                  isAdmin={isAdmin}
+                  gmail={gmail}
+                  managedUsers={managedUsers}
+                  onConnectGmail={handleConnectGmail}
+                  onDisconnectGmail={handleDisconnectGmail}
+                  onSaveSignature={handleSaveSignature}
+                  onDeleteSignature={handleDeleteSignature}
                   onRoleToggle={handleRoleToggle}
                   onNotify={notify}
                 />
@@ -1822,6 +2659,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         <ClientMappingModal
           open={modalOpen}
           editingClient={editingClient}
+          clientAccounts={clientAccounts}
           onClose={() => {
             setModalOpen(false);
             setEditingClient(null);
@@ -1844,88 +2682,27 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         />
       )}
 
-      {/* Modal Padronizado de Confirmação de Exclusão */}
-      <AnimatePresence>
-        {confirmDialog && (
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-label={confirmDialog.title}
-            data-lenis-prevent
-            variants={modalBackdropVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !confirmBusy) setConfirmDialog(null);
-            }}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-md p-4"
-          >
-            <motion.div
-              variants={modalPanelVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              style={{
-                backgroundColor: "var(--bg-surface-strong)",
-                borderColor: "var(--border-strong)",
-              }}
-              className="squircle-card max-w-md w-full p-6 space-y-5 border shadow-2xl"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0 text-red-400">
-                    <AlertTriangle className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-base font-bold leading-snug">{confirmDialog.title}</h3>
-                </div>
-                <button
-                  type="button"
-                  disabled={confirmBusy}
-                  onClick={() => setConfirmDialog(null)}
-                  aria-label="Fechar confirmação"
-                  className="h-8 w-8 flex items-center justify-center rounded-xl theme-nav-inactive cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <p className="text-xs theme-text-muted leading-relaxed">{confirmDialog.message}</p>
-
-              <div
-                className="pt-3 border-t flex items-center justify-end gap-2.5"
-                style={{ borderColor: "var(--border-subtle)" }}
-              >
-                <button
-                  type="button"
-                  disabled={confirmBusy}
-                  onClick={() => setConfirmDialog(null)}
-                  className="ui-btn ui-btn-sm ui-btn-secondary"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={confirmBusy}
-                  onClick={async () => {
-                    setConfirmBusy(true);
-                    try {
-                      await confirmDialog.onConfirm();
-                      setConfirmDialog(null);
-                    } finally {
-                      setConfirmBusy(false);
-                    }
-                  }}
-                  className="ui-btn ui-btn-sm bg-red-600 hover:bg-red-500 text-white shadow-lg"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {confirmBusy ? "Excluindo..." : confirmDialog.confirmLabel || "Confirmar"}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ConfirmModal
+        open={Boolean(confirmDialog)}
+        title={confirmDialog?.title || ""}
+        message={confirmDialog?.message || ""}
+        confirmLabel={confirmDialog?.confirmLabel}
+        tone={confirmDialog?.tone || "danger"}
+        busy={confirmBusy}
+        onClose={() => {
+          if (!confirmBusy) setConfirmDialog(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDialog) return;
+          setConfirmBusy(true);
+          try {
+            await confirmDialog.onConfirm();
+            setConfirmDialog(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

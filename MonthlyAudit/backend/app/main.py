@@ -9,26 +9,22 @@ from app.models.domain import ReportTemplate
 from app.services.scheduler_service import start_scheduler, stop_scheduler
 
 
-async def _ensure_schema_columns() -> None:
-    """Garante que todas as colunas opcionais existam em bancos PostgreSQL já inicializados."""
+async def _ensure_gmail_columns() -> None:
+    """Garante que as colunas incrementais existam em bancos PostgreSQL já criados."""
     async with AsyncSessionLocal() as db:
         await db.execute(
-            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_refresh_token_enc TEXT;")
-        )
-        await db.execute(
-            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_connected_at TIMESTAMPTZ;")
-        )
-        await db.execute(
-            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS email_signature_data TEXT;")
-        )
-        await db.execute(
             text(
-                "ALTER TABLE report_templates ADD COLUMN IF NOT EXISTS show_plantao_obito BOOLEAN NOT NULL DEFAULT TRUE;"
+                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_refresh_token_enc TEXT;"
             )
         )
         await db.execute(
             text(
-                "ALTER TABLE report_templates ADD COLUMN IF NOT EXISTS letterhead_id INTEGER REFERENCES pdf_letterheads(id) ON DELETE SET NULL;"
+                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_connected_at TIMESTAMPTZ;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS email_signature_data TEXT;"
             )
         )
         await db.execute(
@@ -44,6 +40,21 @@ async def _ensure_schema_columns() -> None:
         await db.execute(
             text(
                 "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS letterhead_id INTEGER REFERENCES pdf_letterheads(id) ON DELETE SET NULL;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE report_templates ADD COLUMN IF NOT EXISTS show_plantao_obito BOOLEAN NOT NULL DEFAULT TRUE;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE report_templates ADD COLUMN IF NOT EXISTS letterhead_id INTEGER REFERENCES pdf_letterheads(id) ON DELETE SET NULL;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE client_mappings ADD COLUMN IF NOT EXISTS client_account_id INTEGER REFERENCES client_accounts(id) ON DELETE SET NULL;"
             )
         )
         await db.commit()
@@ -85,7 +96,7 @@ async def _seed_default_templates() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
-    await _ensure_schema_columns()
+    await _ensure_gmail_columns()
     await _seed_default_templates()
     start_scheduler()
     try:

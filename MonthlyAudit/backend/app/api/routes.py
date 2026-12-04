@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -18,6 +18,7 @@ from app.core.security import (
 )
 from app.models.domain import (
     AuditReportHistory,
+    ClientAccount,
     ClientMapping,
     PdfLetterhead,
     ReportTemplate,
@@ -25,6 +26,8 @@ from app.models.domain import (
     UserAccount,
 )
 from app.schemas.audit import (
+    ClientAccountCreate,
+    ClientAccountUpdate,
     ClientMappingCreate,
     EditableAuditPayload,
     GoogleLoginRequest,
@@ -50,6 +53,21 @@ def _normalize_hostname(raw: str) -> str:
     """Normaliza hostname para cruzamento entre inventário GLPI e Bitdefender GravityZone."""
     base = str(raw or "").strip().lower().split(".")[0]
     return re.sub(r"[^a-z0-9]", "", base)
+
+
+def _sanitize_email_list(emails: list[str] | None) -> list[str]:
+    """Limpa, valida formato básico e remove duplicatas da lista de e-mails do titular."""
+    if not emails:
+        return []
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in emails:
+        for part in str(raw or "").replace(";", ",").split(","):
+            item = part.strip().lower()
+            if item and "@" in item and "." in item.split("@")[-1] and item not in seen:
+                seen.add(item)
+                cleaned.append(item)
+    return cleaned
 
 
 def _merge_inventory_and_bitdefender(
@@ -342,7 +360,7 @@ async def update_user_role(
     if account.email in settings.root_admin_set:
         raise HTTPException(
             status_code=403,
-            detail="Contas Root Admin são protegidas e imutáveis.",
+            detail="Contas Root Admin (gustavo@softlanti.com.br e gbonaguraprestes@gmail.com) são protegidas e imutáveis.",
         )
     if account.email == admin["sub"].lower() and payload.role != "admin":
         raise HTTPException(
@@ -374,6 +392,136 @@ async def discover_external_sources(admin: dict = Depends(require_admin)):
         "bitdefender_companies": companies if isinstance(companies, list) else [],
         "zabbix_hosts": zbx_hosts if isinstance(zbx_hosts, list) else [],
     }
+
+
+@router.get("/glpi/extract-holder/{glpi_entity_id}")
+async def extract_holder_from_glpi_ticket(
+    glpi_entity_id: int,
+    admin: dict = Depends(require_admin),
+):
+    """Extrai os dados cadastrais do titular na descrição do chamado de Implantação Novo Cliente no GLPI."""
+    try:
+        data = await GLPIService().extract_holder_from_implantation(glpi_entity_id)
+        return data
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Não foi possível extrair os dados do chamado no GLPI: {exc}",
+        )
+
+
+# ==================== CADASTRO DE CONTAS / TITULARES DE CARTÓRIO ====================
+
+
+@router.get("/client-accounts")
+async def list_client_accounts(
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    res = await db.execute(select(ClientAccount).order_by(ClientAccount.holder_name))
+    return res.scalars().all()
+
+
+@router.post("/client-accounts")
+async def create_client_account(
+    payload: ClientAccountCreate,
+    db: AsyncSession = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    data = payload.model_dump()
+    target_mapping_id = data.pop("client_mapping_id", None)
+    data["emails"] = _sanitize_email_list(data.get("emails"))
+    data["holder_name"] = data["holder_name"].strip()
+    data["registry_class"] = data["registry_class"].strip()
+
+    account = ClientAccount(**data, created_by=admin["sub"])
+    db.add(account)
+    await db.flush()
+
+    if target_mapping_id:
+        map_res = await db.execute(
+            select(ClientMapping).where(ClientMapping.id == target_mapping_id)
+        )
+        mapping = map_res.scalar_one_or_none()
+        if mapping:
+            mapping.client_account_id = account.id
+            if not account.glpi_entity_id:
+                account.glpi_entity_id = mapping.glpi_entity_id
+
+    await db.commit()
+    await db.refresh(account)
+    return account
+
+
+@router.put("/client-accounts/{account_id}")
+async def update_client_account(
+    account_id: int,
+    payload: ClientAccountUpdate,
+    db: AsyncSession = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    res = await db.execute(select(ClientAccount).where(ClientAccount.id == account_id))
+    account = res.scalar_one_or_none()
+    if not account:
+        raise HTTPException(status_code=404, detail="Cadastro de titular/conta não encontrado.")
+
+    updates = payload.model_dump(exclude_unset=True)
+    has_mapping_field = "client_mapping_id" in updates
+    target_mapping_id = updates.pop("client_mapping_id", None)
+
+    if "emails" in updates and updates["emails"] is not None:
+        updates["emails"] = _sanitize_email_list(updates["emails"])
+    if "holder_name" in updates and updates["holder_name"]:
+        updates["holder_name"] = updates["holder_name"].strip()
+    if "registry_class" in updates and updates["registry_class"]:
+        updates["registry_class"] = updates["registry_class"].strip()
+
+    for key, val in updates.items():
+        setattr(account, key, val)
+
+    if has_mapping_field:
+        await db.execute(
+            update(ClientMapping)
+            .where(ClientMapping.client_account_id == account.id)
+            .values(client_account_id=None)
+        )
+        if target_mapping_id:
+            map_res = await db.execute(
+                select(ClientMapping).where(ClientMapping.id == target_mapping_id)
+            )
+            mapping = map_res.scalar_one_or_none()
+            if mapping:
+                mapping.client_account_id = account.id
+                if not account.glpi_entity_id:
+                    account.glpi_entity_id = mapping.glpi_entity_id
+
+    await db.commit()
+    await db.refresh(account)
+    return account
+
+
+@router.delete("/client-accounts/{account_id}")
+async def delete_client_account(
+    account_id: int,
+    db: AsyncSession = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    res = await db.execute(select(ClientAccount).where(ClientAccount.id == account_id))
+    account = res.scalar_one_or_none()
+    if not account:
+        raise HTTPException(status_code=404, detail="Cadastro de titular/conta não encontrado.")
+
+    await db.execute(
+        update(ClientMapping)
+        .where(ClientMapping.client_account_id == account_id)
+        .values(client_account_id=None)
+    )
+    await db.delete(account)
+    await db.commit()
+    return {"deleted": True, "id": account_id}
+
+
+# ==================== ECOSSISTEMAS DE CLIENTES ====================
 
 
 @router.get("/clients")
@@ -750,7 +898,7 @@ async def send_history_pdf_email(
     if not owner or not owner.gmail_refresh_token_enc:
         raise HTTPException(
             status_code=400,
-            detail="Sua conta Gmail não está conectada. Conecte na aba Agendamentos antes de enviar.",
+            detail="Sua conta Gmail não está conectada. Conecte na aba Administração & Conta antes de enviar.",
         )
 
     rec_res = await db.execute(

@@ -24,12 +24,57 @@ class UserAccountOut(BaseModel):
         from_attributes = True
 
 
+class ClientAccountCreate(BaseModel):
+    registry_class: str = Field("Serventia Extrajudicial", min_length=2, max_length=150)
+    holder_name: str = Field(..., min_length=2, max_length=255)
+    legal_name: str | None = None
+    document_number: str | None = None
+    cns_code: str | None = None
+    address: str | None = None
+    emails: list[str] = Field(default_factory=list)
+    glpi_entity_id: int | None = None
+    source_ticket_id: int | None = None
+    client_mapping_id: int | None = None
+
+
+class ClientAccountUpdate(BaseModel):
+    registry_class: str | None = None
+    holder_name: str | None = None
+    legal_name: str | None = None
+    document_number: str | None = None
+    cns_code: str | None = None
+    address: str | None = None
+    emails: list[str] | None = None
+    glpi_entity_id: int | None = None
+    source_ticket_id: int | None = None
+    client_mapping_id: int | None = None
+
+
+class ClientAccountOut(BaseModel):
+    id: int
+    registry_class: str
+    holder_name: str
+    legal_name: str | None = None
+    document_number: str | None = None
+    cns_code: str | None = None
+    address: str | None = None
+    emails: list[str] = Field(default_factory=list)
+    glpi_entity_id: int | None = None
+    source_ticket_id: int | None = None
+    created_by: str | None = None
+    created_at: datetime | None = None
+
+    class Config:
+        from_attributes = True
+
+
 class ClientMappingCreate(BaseModel):
     glpi_entity_id: int
     display_name: str = Field(..., min_length=2, max_length=255)
     bitdefender_company_id: str | None = None
     zabbix_host_slug: str | None = None
     is_cartorio: bool = False
+    client_account_id: int | None = None
 
 
 class ClientMappingOut(ClientMappingCreate):
@@ -63,7 +108,6 @@ class EditableAuditPayload(BaseModel):
     client_name: str
     reference_month: str = Field(..., pattern=r"^\d{4}-\d{2}$")
     template_name: str = "Padrão Completo Softlan TI"
-    letterhead_id: int | None = None
     show_glpi_tickets: bool = True
     show_glpi_inventory: bool = True
     show_provimento_cnj: bool = True
@@ -77,6 +121,7 @@ class EditableAuditPayload(BaseModel):
     bitdefender_summary: dict[str, Any] | None = None
     backup_summary: dict[str, Any] | None = None
     unified_assets: list[dict[str, Any]] = []
+    letterhead_id: int | None = None
 
 
 class SignatureCardUpdate(BaseModel):
@@ -86,8 +131,6 @@ class SignatureCardUpdate(BaseModel):
 class ScheduledEmailJobCreate(BaseModel):
     client_mapping_id: int
     template_id: int | None = None
-    letterhead_id: int | None = None
-    history_report_id: int | None = None
     recipients: str = Field(..., min_length=5)
     cc_recipients: str | None = None
     subject: str = Field(..., min_length=3, max_length=255)
@@ -98,13 +141,13 @@ class ScheduledEmailJobCreate(BaseModel):
     month_offset: Literal[-1, 0] = -1
     is_active: bool = True
     include_signature_card: bool = True
+    history_report_id: int | None = None
+    letterhead_id: int | None = None
 
 
 class ScheduledEmailJobUpdate(BaseModel):
     client_mapping_id: int | None = None
     template_id: int | None = None
-    letterhead_id: int | None = None
-    history_report_id: int | None = None
     recipients: str | None = None
     cc_recipients: str | None = None
     subject: str | None = None
@@ -115,6 +158,8 @@ class ScheduledEmailJobUpdate(BaseModel):
     month_offset: Literal[-1, 0] | None = None
     is_active: bool | None = None
     include_signature_card: bool | None = None
+    history_report_id: int | None = None
+    letterhead_id: int | None = None
 
 
 class ScheduledEmailJobOut(BaseModel):
@@ -122,8 +167,6 @@ class ScheduledEmailJobOut(BaseModel):
     owner_email: str
     client_mapping_id: int
     template_id: int | None
-    letterhead_id: int | None = None
-    history_report_id: int | None = None
     recipients: str
     cc_recipients: str | None
     subject: str
@@ -138,6 +181,8 @@ class ScheduledEmailJobOut(BaseModel):
     last_status: str | None = None
     last_error: str | None = None
     created_at: datetime | None = None
+    history_report_id: int | None = None
+    letterhead_id: int | None = None
 
     class Config:
         from_attributes = True

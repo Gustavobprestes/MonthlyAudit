@@ -44,6 +44,78 @@
     }
   }
 
+  /* 01. Midnight Emerald (#071D16 • #0E3B2E • #174D38 • #2E7D5B • #5EBE97 • #D6F7E8) */
+  [data-theme="midnight-emerald"] {
+    --bg-base: #071d16;
+    --bg-surface: rgba(14, 59, 46, 0.86);
+    --bg-surface-strong: #0b2d23;
+    --bg-input: rgba(7, 29, 22, 0.92);
+    --bg-hover: rgba(94, 190, 151, 0.15);
+    --bg-pill: rgba(23, 77, 56, 0.55);
+    --border-subtle: rgba(94, 190, 151, 0.24);
+    --border-strong: rgba(94, 190, 151, 0.48);
+    --text-primary: #d6f7e8;
+    --text-secondary: #8dd6b6;
+    --accent: #2e7d5b;
+    --accent-hover: #5ebe97;
+    --accent-glow: rgba(94, 190, 151, 0.42);
+    --accent-contrast: #ffffff;
+  }
+
+  /* 02. Sunset Coral (#351016 • #A52E36 • #E25454 • #FF806A • #FFB29D • #FFE5DE) */
+  [data-theme="sunset-coral"] {
+    --bg-base: #351016;
+    --bg-surface: rgba(68, 19, 27, 0.86);
+    --bg-surface-strong: #42131b;
+    --bg-input: rgba(40, 11, 16, 0.92);
+    --bg-hover: rgba(255, 128, 106, 0.16);
+    --bg-pill: rgba(165, 46, 54, 0.32);
+    --border-subtle: rgba(255, 178, 157, 0.24);
+    --border-strong: rgba(255, 128, 106, 0.5);
+    --text-primary: #ffe5de;
+    --text-secondary: #ffb29d;
+    --accent: #e25454;
+    --accent-hover: #ff806a;
+    --accent-glow: rgba(255, 128, 106, 0.45);
+    --accent-contrast: #ffffff;
+  }
+
+  /* 09. Amethyst (#24103D • #4B1E7A • #7038A5 • #A56DE2 • #D6B6F5 • #F3E8FF) */
+  [data-theme="amethyst"] {
+    --bg-base: #24103d;
+    --bg-surface: rgba(54, 22, 92, 0.86);
+    --bg-surface-strong: #321554;
+    --bg-input: rgba(28, 12, 48, 0.92);
+    --bg-hover: rgba(165, 109, 226, 0.16);
+    --bg-pill: rgba(112, 56, 165, 0.34);
+    --border-subtle: rgba(214, 182, 245, 0.24);
+    --border-strong: rgba(165, 109, 226, 0.5);
+    --text-primary: #f3e8ff;
+    --text-secondary: #d6b6f5;
+    --accent: #7038a5;
+    --accent-hover: #a56de2;
+    --accent-glow: rgba(165, 109, 226, 0.46);
+    --accent-contrast: #ffffff;
+  }
+
+  /* 04. Royal Sapphire (#091747 • #0D2C8E • #1746A2 • #3B82F6 • #7DB2FF • #E6F0FF) */
+  [data-theme="royal-sapphire"] {
+    --bg-base: #091747;
+    --bg-surface: rgba(12, 36, 112, 0.86);
+    --bg-surface-strong: #0b2168;
+    --bg-input: rgba(7, 18, 56, 0.92);
+    --bg-hover: rgba(125, 178, 255, 0.16);
+    --bg-pill: rgba(23, 70, 162, 0.38);
+    --border-subtle: rgba(125, 178, 255, 0.24);
+    --border-strong: rgba(59, 130, 246, 0.52);
+    --text-primary: #e6f0ff;
+    --text-secondary: #9ac4ff;
+    --accent: #2563eb;
+    --accent-hover: #3b82f6;
+    --accent-glow: rgba(59, 130, 246, 0.48);
+    --accent-contrast: #ffffff;
+  }
+
   [data-theme="dracula"] {
     --bg-base: #1e1f29;
     --bg-surface: rgba(40, 42, 54, 0.88);
@@ -381,6 +453,105 @@
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   border-radius: var(--control-radius);
+}
+
+/* ==========================================================================
+   ACABAMENTO AVELUDADO & BRILHO ESPECULAR DAS 4 NOVAS PALETAS
+   ========================================================================== */
+[data-theme="midnight-emerald"] .theme-accent-text {
+  color: #5ebe97;
+}
+
+[data-theme="midnight-emerald"] .squircle-card {
+  background: linear-gradient(
+    160deg,
+    rgba(23, 77, 56, 0.72) 0%,
+    rgba(14, 59, 46, 0.88) 55%,
+    rgba(7, 29, 22, 0.94) 100%
+  );
+  border-top-color: rgba(214, 247, 232, 0.34);
+  box-shadow:
+    0 22px 48px -16px rgba(0, 0, 0, 0.55),
+    inset 0 1.5px 1px rgba(214, 247, 232, 0.22),
+    inset 0 -3px 10px rgba(7, 29, 22, 0.55);
+}
+
+[data-theme="midnight-emerald"] .theme-accent-bg {
+  background: linear-gradient(135deg, #174d38 0%, #2e7d5b 55%, #3d9970 100%);
+  color: #ffffff;
+  border-top: 1px solid rgba(214, 247, 232, 0.45);
+}
+
+[data-theme="sunset-coral"] .theme-accent-text {
+  color: #ff806a;
+}
+
+[data-theme="sunset-coral"] .squircle-card {
+  background: linear-gradient(
+    160deg,
+    rgba(165, 46, 54, 0.44) 0%,
+    rgba(72, 20, 28, 0.88) 55%,
+    rgba(53, 16, 22, 0.94) 100%
+  );
+  border-top-color: rgba(255, 229, 222, 0.34);
+  box-shadow:
+    0 22px 48px -16px rgba(25, 4, 8, 0.62),
+    inset 0 1.5px 1px rgba(255, 229, 222, 0.22),
+    inset 0 -3px 10px rgba(53, 16, 22, 0.55);
+}
+
+[data-theme="sunset-coral"] .theme-accent-bg {
+  background: linear-gradient(135deg, #a52e36 0%, #e25454 55%, #ff806a 100%);
+  color: #ffffff;
+  border-top: 1px solid rgba(255, 229, 222, 0.45);
+}
+
+[data-theme="amethyst"] .theme-accent-text {
+  color: #c08ef2;
+}
+
+[data-theme="amethyst"] .squircle-card {
+  background: linear-gradient(
+    160deg,
+    rgba(75, 30, 122, 0.66) 0%,
+    rgba(50, 21, 84, 0.88) 55%,
+    rgba(36, 16, 61, 0.94) 100%
+  );
+  border-top-color: rgba(243, 232, 255, 0.34);
+  box-shadow:
+    0 22px 48px -16px rgba(14, 4, 28, 0.62),
+    inset 0 1.5px 1px rgba(243, 232, 255, 0.24),
+    inset 0 -3px 10px rgba(36, 16, 61, 0.55);
+}
+
+[data-theme="amethyst"] .theme-accent-bg {
+  background: linear-gradient(135deg, #4b1e7a 0%, #7038a5 52%, #a56de2 100%);
+  color: #ffffff;
+  border-top: 1px solid rgba(243, 232, 255, 0.45);
+}
+
+[data-theme="royal-sapphire"] .theme-accent-text {
+  color: #7db2ff;
+}
+
+[data-theme="royal-sapphire"] .squircle-card {
+  background: linear-gradient(
+    160deg,
+    rgba(13, 44, 142, 0.62) 0%,
+    rgba(11, 33, 104, 0.88) 55%,
+    rgba(9, 23, 71, 0.94) 100%
+  );
+  border-top-color: rgba(230, 240, 255, 0.34);
+  box-shadow:
+    0 22px 48px -16px rgba(3, 9, 34, 0.65),
+    inset 0 1.5px 1px rgba(230, 240, 255, 0.24),
+    inset 0 -3px 10px rgba(9, 23, 71, 0.55);
+}
+
+[data-theme="royal-sapphire"] .theme-accent-bg {
+  background: linear-gradient(135deg, #0d2c8e 0%, #1746a2 48%, #3b82f6 100%);
+  color: #ffffff;
+  border-top: 1px solid rgba(230, 240, 255, 0.45);
 }
 
 /* ==========================================================================

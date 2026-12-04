@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Link2, Shield, HardDrive, Ticket, Save } from "lucide-react";
+import { X, Link2, Shield, HardDrive, Ticket, Save, UserCheck } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { modalBackdropVariants, modalPanelVariants } from "../lib/motion";
 import { AnimatedSelect } from "./AnimatedSelect";
-import type { ClientMapping } from "../types/audit";
+import type { ClientAccount, ClientMapping } from "../types/audit";
 
 interface DiscoveryData {
   glpi_entities: { id: number; name: string; completename: string }[];
@@ -20,6 +20,7 @@ interface DiscoveryData {
 interface ClientMappingModalProps {
   open: boolean;
   editingClient: ClientMapping | null;
+  clientAccounts?: ClientAccount[];
   onClose: () => void;
   onSaved: (client: ClientMapping) => void;
 }
@@ -27,12 +28,16 @@ interface ClientMappingModalProps {
 export function ClientMappingModal({
   open,
   editingClient,
+  clientAccounts,
   onClose,
   onSaved,
 }: ClientMappingModalProps) {
   const [loadingSources, setLoadingSources] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fetchedAccounts, setFetchedAccounts] = useState<ClientAccount[]>([]);
+
+  const accountsList = clientAccounts ?? fetchedAccounts;
 
   const [discovery, setDiscovery] = useState<DiscoveryData>({
     glpi_entities: [],
@@ -44,6 +49,7 @@ export function ClientMappingModal({
   const [displayName, setDisplayName] = useState<string>("");
   const [bitdefenderId, setBitdefenderId] = useState<string>("");
   const [zabbixSlug, setZabbixSlug] = useState<string>("");
+  const [clientAccountId, setClientAccountId] = useState<string>("");
   const [isCartorio, setIsCartorio] = useState<boolean>(true);
 
   useEffect(() => {
@@ -56,20 +62,36 @@ export function ClientMappingModal({
       setDisplayName(editingClient.display_name);
       setBitdefenderId(editingClient.bitdefender_company_id || "");
       setZabbixSlug(editingClient.zabbix_host_slug || "");
+      setClientAccountId(
+        editingClient.client_account_id ? String(editingClient.client_account_id) : ""
+      );
       setIsCartorio(editingClient.is_cartorio);
     } else {
       setGlpiEntityId("");
       setDisplayName("");
       setBitdefenderId("");
       setZabbixSlug("");
+      setClientAccountId("");
       setIsCartorio(true);
     }
 
-    apiFetch<DiscoveryData>("/api/v1/integrations/discover")
-      .then((data) => setDiscovery(data))
-      .catch((err) => setError(err.message))
+    const requests: [Promise<DiscoveryData>, Promise<ClientAccount[] | null>] = [
+      apiFetch<DiscoveryData>("/api/v1/integrations/discover"),
+      clientAccounts
+        ? Promise.resolve(null)
+        : apiFetch<ClientAccount[]>("/api/v1/client-accounts").catch(() => []),
+    ];
+
+    Promise.all(requests)
+      .then(([discData, accData]) => {
+        setDiscovery(discData);
+        if (accData) setFetchedAccounts(accData);
+      })
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "Erro ao sincronizar integrações.")
+      )
       .finally(() => setLoadingSources(false));
-  }, [open, editingClient]);
+  }, [open, editingClient, clientAccounts]);
 
   useEffect(() => {
     if (!open) return;
@@ -85,6 +107,12 @@ export function ClientMappingModal({
     const found = discovery.glpi_entities.find((e) => String(e.id) === val);
     if (found && !displayName) {
       setDisplayName(found.name);
+    }
+    if (!clientAccountId) {
+      const matchedAccount = accountsList.find((acc) => String(acc.glpi_entity_id) === val);
+      if (matchedAccount) {
+        setClientAccountId(String(matchedAccount.id));
+      }
     }
   };
 
@@ -103,6 +131,7 @@ export function ClientMappingModal({
         bitdefender_company_id: bitdefenderId || null,
         zabbix_host_slug: zabbixSlug || null,
         is_cartorio: isCartorio,
+        client_account_id: clientAccountId ? Number(clientAccountId) : null,
       };
 
       const saved = editingClient
@@ -214,7 +243,7 @@ export function ClientMappingModal({
                       value: String(ent.id),
                       label: ent.name,
                       sublabel:
-                        ent.completename !== ent.name
+                        ent.completename && ent.completename !== ent.name
                           ? `${ent.completename} (ID #${ent.id})`
                           : `ID #${ent.id}`,
                     }))}
@@ -232,6 +261,32 @@ export function ClientMappingModal({
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Ex: 1º Tabelionato de Protesto de Curitiba"
                     className="w-full ui-control"
+                  />
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-2 text-xs font-semibold mb-1.5">
+                    <UserCheck className="w-3.5 h-3.5 theme-accent-text" />
+                    Conta / Titular do Cartório Vinculado (Envio de Relatórios)
+                  </label>
+                  <AnimatedSelect
+                    value={clientAccountId}
+                    onChange={setClientAccountId}
+                    placeholder="Nenhum titular vinculado ainda..."
+                    options={[
+                      { value: "", label: "Sem titular vinculado" },
+                      ...accountsList.map((acc) => ({
+                        value: String(acc.id),
+                        label: `${acc.holder_name}${acc.legal_name ? ` — ${acc.legal_name}` : ""}`,
+                        sublabel: [
+                          acc.registry_class,
+                          acc.cns_code ? `CNS ${acc.cns_code}` : null,
+                          acc.emails.length > 0 ? acc.emails.join(", ") : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" • "),
+                      })),
+                    ]}
                   />
                 </div>
 

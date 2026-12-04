@@ -3,6 +3,7 @@ import html
 import json
 import logging
 import re
+import unicodedata
 from datetime import datetime
 from typing import Any
 import httpx
@@ -38,6 +39,237 @@ def _strip_html(raw: str | None) -> str:
     return re.sub(r"\s+", " ", clean).strip()
 
 
+def _html_to_lines(raw: str | None) -> list[str]:
+    """Converte HTML de descrição do GLPI em linhas limpas preservando quebras estruturais."""
+    if not raw:
+        return []
+    text = html.unescape(str(raw))
+    text = re.sub(r"(?i)<\s*br\s*/?\s*>", "\n", text)
+    text = re.sub(r"(?i)</\s*(p|div|li|tr|h[1-6]|table|ul|ol)\s*>", "\n", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    lines: list[str] = []
+    for raw_line in text.splitlines():
+        cleaned = re.sub(r"[ \t\xa0]+", " ", raw_line).strip()
+        if cleaned:
+            lines.append(cleaned)
+    return lines
+
+
+def _normalize_text(raw: str | None) -> str:
+    """Decodifica entidades HTML, remove acentos e normaliza espaços/caixa para comparação segura."""
+    if not raw:
+        return ""
+    unescaped = html.unescape(str(raw))
+    decomposed = unicodedata.normalize("NFKD", unescaped)
+    without_accents = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", without_accents).strip().lower()
+
+
+def _infer_registry_class(reference_text: str) -> str:
+    """Infere a classe da serventia extrajudicial a partir do nome/razão social quando não rotulada."""
+    norm = _normalize_text(reference_text)
+    if not norm:
+        return "Serventia Extrajudicial"
+    if "imoveis" in norm or "registro de imoveis" in norm or re.search(r"\bri\b", norm):
+        return "Registro de Imóveis"
+    if "protesto" in norm:
+        return "Tabelionato de Protesto"
+    if "notas" in norm and ("rcpn" in norm or "civil" in norm):
+        return "Tabelionato de Notas e Registro Civil (RCPN)"
+    if "notas" in norm or "tabelionato" in norm:
+        return "Tabelionato de Notas"
+    if "rcpn" in norm or "registro civil" in norm or "pessoas naturais" in norm:
+        return "Registro Civil das Pessoas Naturais (RCPN)"
+    if "titulos e documentos" in norm or "pessoas juridicas" in norm or "rtd" in norm:
+        return "Registro de Títulos e Documentos e Pessoas Jurídicas"
+    if "distribuidor" in norm:
+        return "Ofício Distribuidor"
+    if "cartorio" not in norm and "serventia" not in norm and "oficio" not in norm:
+        return "Corporativo / Empresa"
+    return "Serventia Extrajudicial"
+
+
+def _extract_labeled_field(
+    lines: list[str],
+    label_regexes: list[str],
+    known_any_label_regex: str,
+) -> str:
+    """Extrai valor em formatos 'Campo: Valor' na mesma linha ou 'Pergunta \\n Resposta' do Formcreator."""
+    combined = "|".join(f"(?:{pat})" for pat in label_regexes)
+    inline_re = re.compile(
+        rf"^(?:[\d\.\)\-\*•]+\s*)?(?:{combined})\s*[:\-–=]\s*(.+)$",
+        re.IGNORECASE,
+    )
+    header_only_re = re.compile(
+        rf"^(?:[\d\.\)\-\*•]+\s*)?(?:{combined})\s*[:\?]?\s*$",
+        re.IGNORECASE,
+    )
+    any_label_re = re.compile(
+        rf"^(?:[\d\.\)\-\*•]+\s*)?(?:{known_any_label_regex})\s*[:\?]",
+        re.IGNORECASE,
+    )
+
+    for idx, line in enumerate(lines):
+        norm_line = _normalize_text(line)
+        m_inline = inline_re.match(norm_line)
+        if m_inline:
+            # Recupera o trecho equivalente na string original preservando acentos/maiúsculas
+            sep_match = re.search(r"[:\-–=]\s*", line)
+            val = line[sep_match.end() :].strip() if sep_match else m_inline.group(1).strip()
+            if val and val.lower() not in ("-", "n/a", "nao informado", "não informado"):
+                return val
+
+        if header_only_re.match(norm_line) and idx + 1 < len(lines):
+            next_line = lines[idx + 1].strip()
+            next_norm = _normalize_text(next_line)
+            if (
+                next_line
+                and not any_label_re.match(next_norm)
+                and next_norm not in ("-", "n/a", "nao informado")
+            ):
+                return next_line
+
+    return ""
+
+
+def _parse_holder_from_ticket_content(raw_html: str | None, entity_name: str = "") -> dict[str, Any]:
+    """Analisa a descrição HTML do chamado de implantação e extrai dados cadastrais do titular."""
+    lines = _html_to_lines(raw_html)
+    full_text = "\n".join(lines)
+
+    any_label = (
+        r"titular|oficial|tabelia[oõ]|responsavel|classe|atribuicao|especialidade|"
+        r"razao social|serventia|cartorio|cns|codigo nacional|cpf|cnpj|documento|"
+        r"endereco|logradouro|rua|bairro|cidade|municipio|cep|telefone|celular|whatsapp|e-?mails?"
+    )
+
+    holder_name = _extract_labeled_field(
+        lines,
+        [
+            r"nome do titular(?:\s*/\s*responsavel)?",
+            r"titular da serventia",
+            r"tabelia[oõ]\s*/\s*oficial",
+            r"oficial\s*/\s*tabelia[oõ]",
+            r"titular",
+            r"tabelia[oõ]",
+            r"oficial titular",
+            r"responsavel legal",
+            r"nome do responsavel",
+        ],
+        any_label,
+    )
+
+    registry_class = _extract_labeled_field(
+        lines,
+        [
+            r"classe do cartorio",
+            r"classe da serventia",
+            r"tipo de serventia",
+            r"natureza da serventia",
+            r"atribuicao",
+            r"especialidade",
+            r"classe",
+        ],
+        any_label,
+    )
+
+    legal_name = _extract_labeled_field(
+        lines,
+        [
+            r"razao social",
+            r"nome empresarial",
+            r"nome oficial da serventia",
+            r"nome oficial",
+            r"denominacao",
+            r"nome da serventia",
+            r"nome do cartorio",
+        ],
+        any_label,
+    )
+
+    cns_code = _extract_labeled_field(
+        lines,
+        [
+            r"codigo nacional da serventia(?:\s*\(cns\))?",
+            r"codigo cns",
+            r"numero do cns",
+            r"cns",
+        ],
+        any_label,
+    )
+    if not cns_code:
+        m_cns = re.search(r"\b(\d{2}\.\d{3}-\d)\b", full_text)
+        if m_cns:
+            cns_code = m_cns.group(1)
+
+    document_number = _extract_labeled_field(
+        lines,
+        [
+            r"cpf\s*/\s*cnpj",
+            r"cnpj\s*/\s*cpf",
+            r"cnpj",
+            r"cpf",
+            r"documento",
+        ],
+        any_label,
+    )
+    if not document_number:
+        m_cnpj = re.search(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b", full_text)
+        m_cpf = re.search(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b", full_text)
+        if m_cnpj:
+            document_number = m_cnpj.group(0)
+        elif m_cpf:
+            document_number = m_cpf.group(0)
+
+    address = _extract_labeled_field(
+        lines,
+        [
+            r"endereco completo",
+            r"endereco da serventia",
+            r"endereco do cartorio",
+            r"endereco",
+            r"logradouro",
+        ],
+        any_label,
+    )
+    city = _extract_labeled_field(lines, [r"cidade(?:\s*/\s*uf)?", r"municipio"], any_label)
+    cep = _extract_labeled_field(lines, [r"cep"], any_label)
+    if address:
+        if city and _normalize_text(city) not in _normalize_text(address):
+            address = f"{address} — {city}"
+        if cep and cep not in address:
+            address = f"{address} (CEP {cep})"
+    elif city:
+        address = f"{city}" + (f" (CEP {cep})" if cep else "")
+
+    raw_emails = re.findall(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", full_text)
+    emails: list[str] = []
+    seen_emails: set[str] = set()
+    for em in raw_emails:
+        cleaned_em = em.strip(".,;:)>]\"'").lower()
+        if "@" not in cleaned_em or cleaned_em.endswith("@softlanti.com.br"):
+            continue
+        if cleaned_em not in seen_emails:
+            seen_emails.add(cleaned_em)
+            emails.append(cleaned_em)
+
+    if not legal_name and entity_name:
+        legal_name = entity_name
+    if not registry_class:
+        registry_class = _infer_registry_class(f"{legal_name} {entity_name}")
+
+    return {
+        "registry_class": registry_class,
+        "holder_name": holder_name,
+        "legal_name": legal_name,
+        "document_number": document_number,
+        "cns_code": cns_code,
+        "address": address,
+        "emails": emails,
+        "raw_description": full_text[:6000],
+    }
+
+
 def _clean_provimento_task_title(raw: str | None, fallback_id: Any) -> str:
     """Remove texto-modelo interno do GLPI e entidades HTML, preservando o nome completo da etapa."""
     clean = _strip_html(raw).replace("\xa0", " ").replace("&nbsp;", " ")
@@ -64,20 +296,13 @@ def _format_br_datetime(raw: str | None) -> str:
 
 
 def _format_br_day_month(raw: str | None) -> str:
-    """Extrai dia/mês (DD/MM) de timestamps GLPI para exibição nas etapas concluídas."""
+    """Extrai dia e mês (DD/MM) de uma data ISO/GLPI."""
     if not raw:
         return ""
     text = str(raw).strip()
-    if not text or text.startswith("0000-00-00"):
-        return ""
-    for fmt, sl in (
-        ("%Y-%m-%d %H:%M:%S", 19),
-        ("%Y-%m-%dT%H:%M:%S", 19),
-        ("%Y-%m-%d", 10),
-        ("%d/%m/%Y", 10),
-    ):
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
         try:
-            dt = datetime.strptime(text[:sl], fmt)
+            dt = datetime.strptime(text[:19], fmt[: len(text[:19])])
             return dt.strftime("%d/%m")
         except ValueError:
             continue
@@ -122,6 +347,7 @@ class GLPIService:
         resp.raise_for_status()
         token = resp.json()["session_token"]
 
+        # Mantém visão global recursiva a partir da raiz (0) para ler todas as entidades filhas e catálogos de hardware
         await self._switch_active_entity(client, token, entity_id=0, is_recursive=True)
         return token
 
@@ -246,8 +472,93 @@ class GLPIService:
                         continue
                     short_name = _short_entity_name(ent)
                     if short_name:
-                        entities.append({"id": eid, "name": short_name})
+                        entities.append(
+                            {
+                                "id": eid,
+                                "name": short_name,
+                                "completename": str(ent.get("completename") or short_name),
+                            }
+                        )
                 return sorted(entities, key=lambda x: x["name"].lower())
+            finally:
+                await self._kill_session(client, token)
+
+    async def extract_holder_from_implantation(self, entity_id: int) -> dict[str, Any]:
+        """Busca o chamado da categoria 'Implantação Novo Cliente' da entidade e extrai dados do titular."""
+        async with httpx.AsyncClient(timeout=35.0) as client:
+            token = await self._init_session(client)
+            headers = {"App-Token": self.app_token, "Session-Token": token}
+            try:
+                all_entities = await self._fetch_all_paginated(client, headers, "Entity")
+                target_entity_ids = self._resolve_target_entity_ids(entity_id, all_entities)
+
+                entity_name = ""
+                for ent in all_entities:
+                    if _safe_int(ent.get("id"), -1) == _safe_int(entity_id, -1):
+                        entity_name = _short_entity_name(ent)
+                        break
+
+                raw_categories = await self._fetch_all_paginated(client, headers, "ITILCategory")
+                categories_map = {
+                    _safe_int(c.get("id"), -1): str(c.get("completename") or c.get("name") or "")
+                    for c in raw_categories
+                    if _safe_int(c.get("id"), -1) >= 0
+                }
+
+                all_tickets = await self._fetch_all_paginated(
+                    client, headers, "Ticket", {"is_deleted": 0}
+                )
+                entity_tickets = [
+                    t
+                    for t in all_tickets
+                    if _safe_int(t.get("entities_id"), -1) in target_entity_ids
+                ]
+
+                primary_candidates: list[dict[str, Any]] = []
+                fallback_candidates: list[dict[str, Any]] = []
+
+                for t in entity_tickets:
+                    cat_name = categories_map.get(_safe_int(t.get("itilcategories_id"), 0), "")
+                    cat_norm = _normalize_text(cat_name)
+                    title_norm = _normalize_text(t.get("name"))
+                    if "implantacao novo cliente" in cat_norm:
+                        primary_candidates.append(t)
+                    elif "implantacao" in cat_norm or "abertura de projeto" in title_norm:
+                        fallback_candidates.append(t)
+
+                candidates = primary_candidates or fallback_candidates
+                candidates.sort(key=lambda x: _safe_int(x.get("id"), 0), reverse=True)
+
+                selected = next(
+                    (c for c in candidates if _strip_html(c.get("content"))),
+                    candidates[0] if candidates else None,
+                )
+
+                if not selected:
+                    return {
+                        "found_ticket": False,
+                        "ticket_id": None,
+                        "ticket_title": "",
+                        "entity_name": entity_name,
+                        "registry_class": _infer_registry_class(entity_name),
+                        "holder_name": "",
+                        "legal_name": entity_name,
+                        "document_number": "",
+                        "cns_code": "",
+                        "address": "",
+                        "emails": [],
+                        "raw_description": "",
+                    }
+
+                tid = _safe_int(selected.get("id"), 0)
+                parsed = _parse_holder_from_ticket_content(selected.get("content"), entity_name)
+                return {
+                    "found_ticket": True,
+                    "ticket_id": tid,
+                    "ticket_title": str(selected.get("name") or f"Chamado #{tid}"),
+                    "entity_name": entity_name,
+                    **parsed,
+                }
             finally:
                 await self._kill_session(client, token)
 
@@ -386,7 +697,7 @@ class GLPIService:
                 opened_in_month = []
                 resolved_in_month = []
                 category_counts: dict[str, int] = {}
-                implantacao_ticket = None
+                implantacao_candidates: list[dict[str, Any]] = []
                 plantao_obito_tickets_raw: list[dict[str, Any]] = []
                 seen_plantao_ids: set[int] = set()
 
@@ -396,16 +707,10 @@ class GLPIService:
                     t_solve = str(t.get("solvedate") or t.get("closedate") or "")
                     cat_id = _safe_int(t.get("itilcategories_id"), 0)
                     cat_name = categories_map.get(cat_id, "Suporte Geral")
-                    cat_lower = cat_name.lower()
-                    t_title_lower = str(t.get("name") or "").lower()
+                    cat_norm = _normalize_text(cat_name)
 
-                    if (
-                        settings.GLPI_IMPLANTACAO_CATEGORY_NAME.lower() in cat_lower
-                        or "provimento" in t_title_lower
-                        or "cnj" in t_title_lower
-                    ):
-                        if implantacao_ticket is None or tid > _safe_int(implantacao_ticket.get("id"), 0):
-                            implantacao_ticket = t
+                    if "implantacao novo cliente" in cat_norm:
+                        implantacao_candidates.append(t)
 
                     is_opened_in_month = start_date <= t_date <= end_date
                     is_resolved_in_month = bool(t_solve and start_date <= t_solve <= end_date)
@@ -418,10 +723,8 @@ class GLPIService:
                         resolved_in_month.append(t)
 
                     if (
-                        "plantão do óbito" in cat_lower
-                        or "plantao do obito" in cat_lower
-                        or "plantão de óbito" in cat_lower
-                        or "plantao de obito" in cat_lower
+                        "plantao do obito" in cat_norm
+                        or "plantao de obito" in cat_norm
                     ) and (is_opened_in_month or is_resolved_in_month):
                         if tid > 0 and tid not in seen_plantao_ids:
                             seen_plantao_ids.add(tid)
@@ -434,7 +737,6 @@ class GLPIService:
                     )
                     plantao_obito_list.append(detail)
 
-                # 3. Tarefas do Cronograma Provimento CNJ (com data DD/MM de conclusão)
                 provimento_data: dict[str, Any] = {
                     "has_project": False,
                     "ticket_id": None,
@@ -442,16 +744,29 @@ class GLPIService:
                     "progress_percent": 0,
                     "tasks": [],
                 }
-                if implantacao_ticket:
-                    tid = _safe_int(implantacao_ticket.get("id"), 0)
-                    tasks_resp = await client.get(
-                        f"{self.base_url}/Ticket/{tid}/TicketTask",
-                        headers=headers,
+                if implantacao_candidates:
+                    implantacao_candidates.sort(
+                        key=lambda x: _safe_int(x.get("id"), 0), reverse=True
                     )
-                    raw_tasks = tasks_resp.json() if tasks_resp.status_code == 200 else []
+                    selected_ticket = implantacao_candidates[0]
+                    selected_raw_tasks: list[dict[str, Any]] = []
+
+                    for cand in implantacao_candidates:
+                        cand_tid = _safe_int(cand.get("id"), 0)
+                        if cand_tid <= 0:
+                            continue
+                        cand_tasks = await self._fetch_all_paginated(
+                            client, headers, f"Ticket/{cand_tid}/TicketTask"
+                        )
+                        if cand_tasks:
+                            selected_ticket = cand
+                            selected_raw_tasks = cand_tasks
+                            break
+
+                    tid = _safe_int(selected_ticket.get("id"), 0)
                     parsed_tasks = []
                     done_count = 0
-                    for tk in raw_tasks:
+                    for tk in selected_raw_tasks:
                         if not isinstance(tk, dict):
                             continue
                         state = _safe_int(tk.get("state"), 1)
@@ -459,20 +774,14 @@ class GLPIService:
                         if is_done:
                             done_count += 1
                         task_title = _clean_provimento_task_title(tk.get("content"), tk.get("id"))
-                        raw_completed = (
-                            tk.get("end")
-                            or tk.get("date_mod")
-                            or tk.get("date")
-                            or tk.get("date_creation")
-                        )
-                        completed_dm = _format_br_day_month(raw_completed) if is_done else ""
+                        done_raw = tk.get("end") or tk.get("date_mod") or tk.get("date")
                         parsed_tasks.append(
                             {
                                 "id": tk.get("id"),
                                 "title": task_title,
                                 "completed": is_done,
                                 "date": str(tk.get("date") or "")[:10],
-                                "completed_date": completed_dm,
+                                "completed_date": _format_br_day_month(done_raw) if is_done else "",
                             }
                         )
                     total_tk = len(parsed_tasks)
@@ -480,12 +789,11 @@ class GLPIService:
                     provimento_data = {
                         "has_project": True,
                         "ticket_id": tid,
-                        "project_title": implantacao_ticket.get("name") or "Adequação Provimento CNJ",
+                        "project_title": selected_ticket.get("name") or "Adequação Provimento CNJ",
                         "progress_percent": progress,
                         "tasks": parsed_tasks,
                     }
 
-                # 4. Inventário Completo Paginado de Hardware & Antivírus
                 os_map = {
                     _safe_int(o.get("id"), -1): str(o.get("name") or "N/A")
                     for o in await self._fetch_all_paginated(client, headers, "OperatingSystem")

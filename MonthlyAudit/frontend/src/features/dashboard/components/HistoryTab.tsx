@@ -1,26 +1,35 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Calendar, Mail, Search, Trash2 } from "lucide-react";
+import { Calendar, Mail, Search, Trash2, UserCheck } from "lucide-react";
 import { MonthYearPicker } from "../../../components/MonthYearPicker";
 import {
   CryptographicAuditSeal,
   EmptyHistoryVaultIllustration,
 } from "../../../components/SoftlanSystemIcons";
+import type { ToastTone } from "../../../components/ToastStack";
 import { pageTransitionVariants } from "../../../lib/motion";
 import { normalizeSearch } from "../constants";
 import { SendHistoryEmailModal } from "./SendHistoryEmailModal";
-import type { HistoryRecord } from "../../../types/audit";
+import type {
+  ClientAccount,
+  ClientMapping,
+  HistoryRecord,
+} from "../../../types/audit";
 
 interface HistoryTabProps {
   history: HistoryRecord[];
+  clients: ClientMapping[];
+  clientAccounts: ClientAccount[];
   isAdmin: boolean;
   defaultMonth: string;
   onDeleteHistory: (item: HistoryRecord) => void;
-  onNotify?: (msg: string) => void;
+  onNotify?: (msg: string, tone?: ToastTone) => void;
 }
 
 export function HistoryTab({
   history,
+  clients,
+  clientAccounts,
   isAdmin,
   defaultMonth,
   onDeleteHistory,
@@ -30,6 +39,18 @@ export function HistoryTab({
   const [historyMonthFilter, setHistoryMonthFilter] = useState("");
   const [emailTarget, setEmailTarget] = useState<HistoryRecord | null>(null);
 
+  const resolveHolderForClient = (clientMappingId: number): ClientAccount | null => {
+    const client = clients.find((c) => c.id === clientMappingId);
+    if (!client) return null;
+    if (client.client_account_id) {
+      const byId = clientAccounts.find((a) => a.id === client.client_account_id);
+      if (byId) return byId;
+    }
+    return (
+      clientAccounts.find((a) => a.glpi_entity_id === client.glpi_entity_id) || null
+    );
+  };
+
   const filteredHistory = useMemo(() => {
     const term = normalizeSearch(historySearch);
     return history.filter((item) => {
@@ -37,12 +58,15 @@ export function HistoryTab({
         return false;
       }
       if (!term) return true;
+      const holder = resolveHolderForClient(item.client_mapping_id);
       const haystack = normalizeSearch(
-        `${item.client_name} ${item.reference_month} ${item.template_name} ${item.sha256_hash} ${item.generated_by}`
+        `${item.client_name} ${item.reference_month} ${item.template_name} ${item.sha256_hash} ${
+          item.generated_by
+        } ${holder?.holder_name || ""}`
       );
       return term.split(/\s+/).every((token) => haystack.includes(token));
     });
-  }, [history, historySearch, historyMonthFilter]);
+  }, [history, historySearch, historyMonthFilter, clients, clientAccounts]);
 
   return (
     <>
@@ -58,7 +82,7 @@ export function HistoryTab({
           <div>
             <h2 className="text-lg font-bold">Histórico Imutável de Relatórios Gerados</h2>
             <p className="text-xs theme-text-muted">
-              Pesquise por cliente, competência, modelo ou assinatura SHA-256.
+              Pesquise por cliente, titular, competência, modelo ou assinatura SHA-256.
             </p>
           </div>
 
@@ -69,7 +93,7 @@ export function HistoryTab({
                 type="text"
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
-                placeholder="Pesquisar cliente, hash ou autor..."
+                placeholder="Pesquisar cliente, titular, hash ou autor..."
                 className="ui-control !pl-10 w-full sm:w-72"
               />
             </div>
@@ -113,59 +137,72 @@ export function HistoryTab({
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredHistory.map((item) => (
-              <div
-                key={item.id}
-                className="scroll-card interactive-card p-4 rounded-2xl theme-pill flex flex-wrap items-center justify-between gap-4"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="text-sm font-bold">{item.client_name}</div>
-                  <div className="text-xs theme-text-muted font-mono tabular-nums-strict">
-                    Competência: {item.reference_month} • Modelo: {item.template_name}
+            {filteredHistory.map((item) => {
+              const holder = resolveHolderForClient(item.client_mapping_id);
+              return (
+                <div
+                  key={item.id}
+                  className="scroll-card interactive-card p-4 rounded-2xl theme-pill flex flex-wrap items-center justify-between gap-4"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold">{item.client_name}</span>
+                      {holder && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-semibold">
+                          <UserCheck className="w-3 h-3" />
+                          {holder.holder_name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs theme-text-muted font-mono tabular-nums-strict">
+                      Competência: {item.reference_month} • Modelo: {item.template_name}
+                    </div>
+                    <CryptographicAuditSeal hash={item.sha256_hash} />
                   </div>
-                  <CryptographicAuditSeal hash={item.sha256_hash} />
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setEmailTarget(item)}
-                    className="ui-btn ui-btn-sm ui-btn-secondary"
-                    title="Enviar este PDF por e-mail via Gmail"
-                  >
-                    <Mail className="w-3.5 h-3.5 theme-accent-text" />
-                    Enviar por E-mail
-                  </button>
-
-                  <a
-                    href={`/api/v1/audit/history/${item.id}/reprint`}
-                    className="ui-btn ui-btn-sm theme-accent-bg"
-                  >
-                    Baixar 2ª Via PDF
-                  </a>
-
-                  {isAdmin && (
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={() => onDeleteHistory(item)}
-                      className="ui-btn ui-btn-sm ui-btn-secondary px-2.5 hover:bg-red-500/20 text-red-500"
-                      title="Excluir relatório do histórico (Admin)"
-                      aria-label="Excluir relatório do histórico"
+                      onClick={() => setEmailTarget(item)}
+                      className="ui-btn ui-btn-sm ui-btn-secondary"
+                      title="Enviar este PDF por e-mail via Gmail"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Mail className="w-3.5 h-3.5 theme-accent-text" />
+                      Enviar por E-mail
                     </button>
-                  )}
+
+                    <a
+                      href={`/api/v1/audit/history/${item.id}/reprint`}
+                      className="ui-btn ui-btn-sm theme-accent-bg"
+                    >
+                      Baixar 2ª Via PDF
+                    </a>
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteHistory(item)}
+                        className="ui-btn ui-btn-sm ui-btn-secondary px-2.5 hover:bg-red-500/20 text-red-500"
+                        title="Excluir relatório do histórico (Admin)"
+                        aria-label="Excluir relatório do histórico"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </motion.section>
 
       <SendHistoryEmailModal
         record={emailTarget}
+        clients={clients}
+        clientAccounts={clientAccounts}
         onClose={() => setEmailTarget(null)}
-        onSent={(msg) => onNotify?.(msg)}
+        onSent={(msg) => onNotify?.(msg, "success")}
       />
     </>
   );
