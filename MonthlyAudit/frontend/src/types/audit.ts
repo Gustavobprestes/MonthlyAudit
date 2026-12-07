@@ -1,3 +1,5 @@
+export type UserRole = "admin" | "user";
+
 export type AppTheme =
   | "softlan"
   | "midnight-emerald"
@@ -14,6 +16,7 @@ export type AppTheme =
 export type DashboardTabKey =
   | "home"
   | "audit"
+  | "whatsapp"
   | "schedules"
   | "history"
   | "ecosystems"
@@ -22,74 +25,112 @@ export type DashboardTabKey =
   | "admin";
 
 export interface UserProfile {
+  id?: number;
   sub: string;
+  email?: string;
   name: string;
-  picture: string;
-  role: "admin" | "user";
+  picture?: string | null;
+  role: UserRole;
+}
+
+export interface UserAccount {
+  id: number;
+  email: string;
+  full_name: string | null;
+  picture_url: string | null;
+  role: UserRole;
+  is_active: boolean;
+  gmail_connected_email: string | null;
+  has_signature: boolean;
 }
 
 export interface ManagedUser {
   id: number;
-  email: string;
   name: string;
-  picture: string;
-  role: "admin" | "user";
-  is_env_locked: boolean;
-  last_login: string | null;
+  email: string;
+  role: UserRole;
+  is_active?: boolean;
+  is_env_locked?: boolean;
+}
+
+export interface GmailStatus {
+  connected: boolean;
+  email: string | null;
+  connected_at?: string | null;
+  has_signature_card?: boolean;
+  signature_card_data?: string | null;
+}
+
+export interface DigisacServiceItem {
+  id: string;
+  name: string;
+  status?: string | null;
+}
+
+export interface DigisacConfig {
+  provider: string;
+  base_url: string;
+  has_token: boolean;
+  masked_token: string | null;
+  default_service_id: string | null;
+  default_service_name: string | null;
+  is_enabled: boolean;
+  updated_by_email: string | null;
+  updated_at: string | null;
+}
+
+export interface DigisacStatus {
+  configured: boolean;
+  base_url: string;
+  default_service_id: string | null;
+  default_service_name: string | null;
+  services: DigisacServiceItem[];
 }
 
 export interface ClientAccount {
   id: number;
-  registry_class: string;
+  registry_class: string | null;
   holder_name: string;
   legal_name: string | null;
-  document_number: string | null;
   cns_code: string | null;
+  document_number: string | null;
   address: string | null;
   emails: string[];
-  glpi_entity_id: number | null;
-  source_ticket_id: number | null;
-  created_by: string | null;
-  created_at: string | null;
+  whatsapp_numbers: string[];
+  notes?: string | null;
+  glpi_entity_id?: number | null;
+  source_ticket_id?: number | null;
+  created_at?: string;
 }
 
 export interface GlpiHolderExtraction {
   found_ticket: boolean;
   ticket_id: number | null;
   ticket_title: string;
-  entity_name: string;
-  registry_class: string;
-  holder_name: string;
-  legal_name: string;
-  document_number: string;
-  cns_code: string;
-  address: string;
-  emails: string[];
   raw_description: string;
+  registry_class: string | null;
+  holder_name: string | null;
+  legal_name: string | null;
+  cns_code: string | null;
+  document_number: string | null;
+  address: string | null;
+  emails: string[];
+  phones?: string[];
 }
 
 export interface ClientMapping {
   id: number;
   glpi_entity_id: number;
+  glpi_entity_name: string;
   display_name: string;
   bitdefender_company_id: string | null;
+  bitdefender_company_name?: string | null;
   zabbix_host_slug: string | null;
+  zabbix_host_name?: string | null;
   is_cartorio: boolean;
-  client_account_id?: number | null;
-}
-
-export interface ReportTemplate {
-  id: number;
-  name: string;
-  description?: string | null;
-  show_glpi_tickets: boolean;
-  show_glpi_inventory: boolean;
-  show_provimento_cnj: boolean;
-  show_plantao_obito?: boolean;
-  show_bitdefender: boolean;
-  show_backups: boolean;
-  letterhead_id?: number | null;
-  default_executive_summary: string;
+  is_active?: boolean;
+  client_account_id: number | null;
+  client_account?: ClientAccount | null;
 }
 
 export interface PdfLetterhead {
@@ -100,21 +141,58 @@ export interface PdfLetterhead {
   margin_bottom_mm: number;
   hide_default_header: boolean;
   hide_default_footer: boolean;
-  created_by: string;
+  created_at?: string;
+}
+
+export interface ReportTemplate {
+  id: number;
+  name: string;
+  description?: string | null;
+  show_executive_summary?: boolean;
+  show_glpi_tickets: boolean;
+  show_glpi_inventory: boolean;
+  show_glpi_assets?: boolean;
+  show_plantao_obito: boolean;
+  show_provimento_cnj: boolean;
+  show_bitdefender: boolean;
+  show_backups: boolean;
+  show_zabbix_backup?: boolean;
+  show_zabbix_storage?: boolean;
+  default_executive_summary: string | null;
+  letterhead_id: number | null;
+  letterhead?: PdfLetterhead | null;
+  created_at?: string;
+}
+
+export interface WhatsappMessageTemplate {
+  id: number;
+  name: string;
+  description: string | null;
+  message_body: string;
+  is_default: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WhatsappDispatchLog {
+  id: number;
+  client_mapping_id: number | null;
+  history_report_id: number | null;
+  client_name: string;
+  reference_month: string;
+  recipient_phone: string;
+  recipient_label: string | null;
+  message_sent: string;
+  pdf_filename: string;
+  trigger_source: "manual" | "batch" | "schedule" | string;
+  dispatched_by_email: string;
+  status: "sent" | "error" | string;
+  digisac_message_id: string | null;
+  error_detail: string | null;
   created_at: string;
 }
 
-export interface PlantaoObitoItem {
-  ticket_id: number;
-  title: string;
-  status: string;
-  opened_at: string;
-  closed_at: string;
-  technician: string;
-  validation_text: string;
-}
-
-export interface UnifiedAssetRow {
+export interface UnifiedAsset {
   endpoint_id: string;
   hostname: string;
   ip: string;
@@ -122,121 +200,77 @@ export interface UnifiedAssetRow {
   cpu: string;
   ram: string;
   gpu: string;
-  has_glpi_hw?: boolean;
-  antivirus: string;
+  is_protected: boolean;
   blocked_count: number;
   remediation_status: string;
-  is_protected: boolean;
-  protection_label: string;
 }
 
 export interface AuditPayload {
   client_mapping_id: number;
   client_name: string;
   reference_month: string;
-  template_name: string;
+  template_name?: string;
   letterhead_id?: number | null;
+  executive_summary?: string;
   show_glpi_tickets: boolean;
   show_glpi_inventory: boolean;
   show_provimento_cnj: boolean;
   show_plantao_obito: boolean;
   show_bitdefender: boolean;
   show_backups: boolean;
-  executive_summary: string;
-  glpi_summary: {
+  glpi_summary?: {
     total_opened: number;
     total_resolved: number;
     sla_percent?: number;
-    by_category: { category: string; count: number }[];
-    recent_tickets: {
-      id: number;
-      title: string;
-      status: string;
-      category: string;
-      date: string;
-      sla_status?: string;
-      sla_ok?: boolean;
-    }[];
-    inventory: {
-      total_machines: number;
-      by_os: { os: string; count: number }[];
-      machines: {
-        name: string;
-        serial: string;
-        otherserial?: string;
-        os: string;
-        cpu: string;
-        ram: string;
-        gpu: string;
-        antivirus: string;
-      }[];
-    };
   };
-  provimento_cnj: {
+  bitdefender_summary?: {
+    used_seats?: number;
+    total_seats?: number;
+    managed_endpoints?: number;
+    total_endpoints?: number;
+    expiration_date?: string | null;
+    total_blocked_events?: number;
+  };
+  backup_summary?: {
+    host_slug: string;
+    overall_sla_percent: number;
+    active_channels: {
+      channel: string;
+      status: string;
+      is_healthy: boolean;
+      sla_30d_percent: number;
+      last_check: string;
+      timeline?: { date: string; ok: boolean }[];
+    }[];
+    disk_usage?: {
+      volume: string;
+      used_percent: number;
+    }[];
+  };
+  provimento_cnj?: {
     has_project: boolean;
-    ticket_id: number | null;
-    project_title: string;
+    ticket_id?: number;
+    project_title?: string;
     progress_percent: number;
     tasks: {
       id: number;
       title: string;
       completed: boolean;
-      date: string;
+      date?: string;
       completed_date?: string;
     }[];
-  } | null;
-  plantao_obito: PlantaoObitoItem[];
-  bitdefender_summary: {
-    total_endpoints: number;
-    managed_endpoints: number;
-    clean_endpoints: number;
-    endpoints_with_issues: number;
-    quarantine_items: number;
-    total_blocked_events?: number;
-    security_health_percent: number;
-    total_seats?: number;
-    used_seats?: number;
-    expiration_date?: string;
-    product_name?: string;
-    endpoints?: {
-      endpoint_id: string;
-      name: string;
-      ip: string;
-      blocked_count: number;
-      remediation_status: string;
-      is_protected: boolean;
-      status: string;
-      threats_detail?: string;
-    }[];
-    threat_events?: {
-      endpoint: string;
-      ip: string;
-      threat: string;
-      target: string;
-      action: string;
-      date: string;
-    }[];
-    error?: string;
-  } | null;
-  backup_summary: {
-    host_slug: string;
-    overall_sla_percent?: number;
-    active_channels: {
-      key?: string;
-      channel: string;
-      status: string;
-      is_healthy?: boolean;
-      sla_30d_percent: number;
-      ok_days?: number;
-      total_days?: number;
-      last_check: string;
-      timeline?: { date: string; ok: boolean }[];
-    }[];
-    disk_usage: { volume: string; used_percent: number; status?: string }[];
-    analyst_note: string;
-    error?: string;
-  } | null;
-  unified_assets: UnifiedAssetRow[];
+  };
+  plantao_obito?: {
+    ticket_id: number;
+    title: string;
+    status: string;
+    opened_at: string;
+    closed_at: string;
+    technician: string;
+    validation_text: string;
+  }[];
+  unified_assets: UnifiedAsset[];
+  [key: string]: any;
 }
 
 export interface HistoryRecord {
@@ -245,38 +279,67 @@ export interface HistoryRecord {
   client_name: string;
   reference_month: string;
   template_name: string;
-  sha256_hash: string;
   generated_by: string;
-  generated_at: string;
+  sha256_hash: string;
+  created_at?: string;
 }
 
-export interface GmailStatus {
-  connected: boolean;
-  email: string;
-  connected_at: string | null;
-  has_signature_card?: boolean;
-  signature_card_data?: string | null;
+export interface AuditHistoryItem {
+  id: number;
+  client_mapping_id: number;
+  client_display_name: string;
+  holder_name: string | null;
+  reference_month: string;
+  generated_by_email: string;
+  sha256_hash: string;
+  created_at: string;
 }
+
+export type DispatchChannel = "email" | "whatsapp" | "both";
 
 export interface ScheduledEmailJob {
-  include_signature_card?: boolean;
   id: number;
-  owner_email: string;
+  owner_email?: string;
   client_mapping_id: number;
+  client_display_name?: string;
   template_id: number | null;
+  template_name?: string | null;
   letterhead_id?: number | null;
-  recipients: string;
-  cc_recipients: string | null;
-  subject: string;
-  body: string;
+  letterhead_name?: string | null;
+  history_report_id?: number | null;
+  dispatch_channel?: DispatchChannel;
+  recipients: string[] | string;
+  cc_recipients?: string | null;
+  subject?: string;
+  subject_template?: string | null;
+  body?: string;
+  body_template?: string | null;
+  whatsapp_recipients?: string[];
+  whatsapp_template_id?: number | null;
+  whatsapp_template_name?: string | null;
   day_of_month: number;
   send_hour: number;
   send_minute: number;
-  month_offset: -1 | 0;
+  month_offset: number;
+  run_once_date?: string | null;
   is_active: boolean;
-  last_run_at: string | null;
-  last_status: "sent" | "error" | null;
-  last_error: string | null;
-  created_at: string | null;
-  history_report_id?: number | null;
+  include_signature_card?: boolean;
+  last_status?: string | null;
+  last_error?: string | null;
+  last_run_at?: string | null;
+  last_run_status?: string | null;
+  last_run_error?: string | null;
+}
+
+export type ScheduledJob = ScheduledEmailJob;
+
+export interface SectionToggles {
+  show_executive_summary: boolean;
+  show_glpi_tickets: boolean;
+  show_glpi_assets: boolean;
+  show_plantao_obito: boolean;
+  show_provimento_cnj: boolean;
+  show_bitdefender: boolean;
+  show_zabbix_backup: boolean;
+  show_zabbix_storage: boolean;
 }

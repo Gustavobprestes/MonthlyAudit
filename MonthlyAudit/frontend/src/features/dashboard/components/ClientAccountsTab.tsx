@@ -11,6 +11,7 @@ import {
   Save,
   Search,
   Send,
+  Smartphone,
   Trash2,
   UserCheck,
   X,
@@ -80,6 +81,7 @@ export function ClientAccountsTab({
   const [documentNumber, setDocumentNumber] = useState<string>("");
   const [address, setAddress] = useState<string>("");
   const [emails, setEmails] = useState<string[]>(["", "", ""]);
+  const [whatsappNumbers, setWhatsappNumbers] = useState<string[]>(["", ""]);
   const [sourceTicketId, setSourceTicketId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -104,6 +106,7 @@ export function ClientAccountsTab({
     setDocumentNumber("");
     setAddress("");
     setEmails(["", "", ""]);
+    setWhatsappNumbers(["", ""]);
     setSourceTicketId(null);
     setRawTicketPreview(null);
     setShowRawTicket(false);
@@ -150,6 +153,11 @@ export function ClientAccountsTab({
         const padded = [...data.emails];
         while (padded.length < 3) padded.push("");
         setEmails(padded);
+      }
+      if (data.phones && data.phones.length > 0) {
+        const paddedPhones = [...data.phones];
+        while (paddedPhones.length < 2) paddedPhones.push("");
+        setWhatsappNumbers(paddedPhones);
       }
       setSourceTicketId(data.ticket_id);
 
@@ -199,6 +207,18 @@ export function ClientAccountsTab({
     setEmails((prev) => (prev.length <= 1 ? [""] : prev.filter((_, i) => i !== index)));
   };
 
+  const handleWhatsappChange = (index: number, value: string) => {
+    setWhatsappNumbers((prev) => prev.map((ph, i) => (i === index ? value : ph)));
+  };
+
+  const addWhatsappSlot = () => {
+    setWhatsappNumbers((prev) => [...prev, ""]);
+  };
+
+  const removeWhatsappSlot = (index: number) => {
+    setWhatsappNumbers((prev) => (prev.length <= 1 ? [""] : prev.filter((_, i) => i !== index)));
+  };
+
   const handleEdit = (acc: ClientAccount) => {
     setEditingId(acc.id);
     setRegistryClass(acc.registry_class || "Serventia Extrajudicial");
@@ -210,8 +230,11 @@ export function ClientAccountsTab({
     const padded = [...(acc.emails || [])];
     while (padded.length < 3) padded.push("");
     setEmails(padded);
+    const paddedPhones = [...(acc.whatsapp_numbers || [])];
+    while (paddedPhones.length < 2) paddedPhones.push("");
+    setWhatsappNumbers(paddedPhones);
     setSelectedGlpiEntityId(acc.glpi_entity_id ? String(acc.glpi_entity_id) : "");
-    setSourceTicketId(acc.source_ticket_id);
+    setSourceTicketId(acc.source_ticket_id ?? null);
     setRawTicketPreview(null);
 
     const linkedClient = clients.find((c) => c.client_account_id === acc.id);
@@ -230,6 +253,10 @@ export function ClientAccountsTab({
       .map((em) => em.trim().toLowerCase())
       .filter((em) => em.length > 3 && em.includes("@"));
 
+    const cleanedWhatsapp = whatsappNumbers
+      .map((ph) => ph.trim())
+      .filter((ph) => ph.replace(/\D/g, "").length >= 10);
+
     const payload = {
       registry_class: registryClass.trim() || "Serventia Extrajudicial",
       holder_name: holderName.trim(),
@@ -238,6 +265,7 @@ export function ClientAccountsTab({
       document_number: documentNumber.trim() || null,
       address: address.trim() || null,
       emails: cleanedEmails,
+      whatsapp_numbers: cleanedWhatsapp,
       glpi_entity_id: selectedGlpiEntityId ? Number(selectedGlpiEntityId) : null,
       source_ticket_id: sourceTicketId,
       client_mapping_id: linkedMappingId ? Number(linkedMappingId) : null,
@@ -281,7 +309,9 @@ export function ClientAccountsTab({
       const haystack = normalizeSearch(
         `${acc.holder_name} ${acc.registry_class} ${acc.legal_name || ""} ${acc.cns_code || ""} ${
           acc.document_number || ""
-        } ${acc.address || ""} ${(acc.emails || []).join(" ")} ${linkedClient?.display_name || ""}`
+        } ${acc.address || ""} ${(acc.emails || []).join(" ")} ${(acc.whatsapp_numbers || []).join(" ")} ${
+          linkedClient?.display_name || ""
+        }`
       );
       return term.split(/\s+/).every((token) => haystack.includes(token));
     });
@@ -493,12 +523,12 @@ export function ClientAccountsTab({
             </div>
           </div>
 
-          {/* Lista Dinâmica de E-mails (1, 2, 3 ou mais) */}
+          {/* Lista Dinâmica de E-mails */}
           <div className="space-y-2.5 pt-1">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 theme-accent-text" />
-                E-mails do Titular / Serventia (Usados no envio de relatórios)
+                E-mails do Titular / Serventia (Usados no envio por e-mail)
               </label>
               <button
                 type="button"
@@ -526,6 +556,48 @@ export function ClientAccountsTab({
                       onClick={() => removeEmailSlot(idx)}
                       className="h-10 w-10 shrink-0 rounded-xl theme-pill flex items-center justify-center text-red-400 hover:bg-red-500/15 cursor-pointer"
                       title={`Remover E-mail ${idx + 1}`}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Lista Dinâmica de Números de WhatsApp (Digisac) */}
+          <div className="space-y-2.5 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold flex items-center gap-1.5">
+                <Smartphone className="w-3.5 h-3.5 text-emerald-500" />
+                Números de WhatsApp do Titular / Responsável (Usados nos envios via Digisac)
+              </label>
+              <button
+                type="button"
+                onClick={addWhatsappSlot}
+                className="ui-btn ui-btn-sm ui-btn-secondary"
+              >
+                <Plus className="w-3.5 h-3.5 text-emerald-500" />
+                Adicionar outro WhatsApp
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {whatsappNumbers.map((phoneVal, idx) => (
+                <div key={idx} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={phoneVal}
+                    onChange={(e) => handleWhatsappChange(idx, e.target.value)}
+                    placeholder={`WhatsApp ${idx + 1}: (41) 99988-7766`}
+                    className="w-full ui-control font-mono"
+                  />
+                  {whatsappNumbers.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeWhatsappSlot(idx)}
+                      className="h-10 w-10 shrink-0 rounded-xl theme-pill flex items-center justify-center text-red-400 hover:bg-red-500/15 cursor-pointer"
+                      title={`Remover WhatsApp ${idx + 1}`}
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -567,7 +639,7 @@ export function ClientAccountsTab({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar titular, CNS, CNPJ, e-mail..."
+              placeholder="Buscar titular, CNS, WhatsApp, e-mail..."
               className="ui-control !pl-10 w-full"
             />
           </div>
@@ -607,11 +679,25 @@ export function ClientAccountsTab({
 
                     <div className="space-y-1 text-[11px] font-mono theme-text-muted">
                       {acc.document_number && <div>CPF/CNPJ: {acc.document_number}</div>}
-                      {acc.address && <div className="line-clamp-2"> Endereço: {acc.address}</div>}
+                      {acc.address && <div className="line-clamp-2">Endereço: {acc.address}</div>}
                     </div>
 
-                    {acc.emails && acc.emails.length > 0 && (
+                    {acc.whatsapp_numbers && acc.whatsapp_numbers.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 pt-1">
+                        {acc.whatsapp_numbers.map((ph) => (
+                          <span
+                            key={ph}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-mono"
+                          >
+                            <Smartphone className="w-2.5 h-2.5" />
+                            {ph}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {acc.emails && acc.emails.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
                         {acc.emails.map((em) => (
                           <span
                             key={em}

@@ -2,9 +2,11 @@ import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Calendar, Mail, Search, Trash2, UserCheck } from "lucide-react";
 import { MonthYearPicker } from "../../../components/MonthYearPicker";
+import { SendHistoryWhatsappModal } from "../../../components/SendHistoryWhatsappModal";
 import {
   CryptographicAuditSeal,
   EmptyHistoryVaultIllustration,
+  WhatsAppIcon,
 } from "../../../components/SoftlanSystemIcons";
 import type { ToastTone } from "../../../components/ToastStack";
 import { pageTransitionVariants } from "../../../lib/motion";
@@ -13,13 +15,17 @@ import { SendHistoryEmailModal } from "./SendHistoryEmailModal";
 import type {
   ClientAccount,
   ClientMapping,
+  DigisacStatus,
   HistoryRecord,
+  WhatsappMessageTemplate,
 } from "../../../types/audit";
 
 interface HistoryTabProps {
   history: HistoryRecord[];
   clients: ClientMapping[];
   clientAccounts: ClientAccount[];
+  whatsappTemplates?: WhatsappMessageTemplate[];
+  digisacStatus?: DigisacStatus | null;
   isAdmin: boolean;
   defaultMonth: string;
   onDeleteHistory: (item: HistoryRecord) => void;
@@ -30,6 +36,8 @@ export function HistoryTab({
   history,
   clients,
   clientAccounts,
+  whatsappTemplates = [],
+  digisacStatus = null,
   isAdmin,
   defaultMonth,
   onDeleteHistory,
@@ -38,6 +46,7 @@ export function HistoryTab({
   const [historySearch, setHistorySearch] = useState("");
   const [historyMonthFilter, setHistoryMonthFilter] = useState("");
   const [emailTarget, setEmailTarget] = useState<HistoryRecord | null>(null);
+  const [whatsappTarget, setWhatsappTarget] = useState<HistoryRecord | null>(null);
 
   const resolveHolderForClient = (clientMappingId: number): ClientAccount | null => {
     const client = clients.find((c) => c.id === clientMappingId);
@@ -67,6 +76,14 @@ export function HistoryTab({
       return term.split(/\s+/).every((token) => haystack.includes(token));
     });
   }, [history, historySearch, historyMonthFilter, clients, clientAccounts]);
+
+  const resolvedWhatsappClient = useMemo(() => {
+    if (!whatsappTarget) return null;
+    const cm = clients.find((c) => c.id === whatsappTarget.client_mapping_id) || null;
+    if (!cm) return null;
+    const holder = resolveHolderForClient(whatsappTarget.client_mapping_id);
+    return holder ? { ...cm, client_account: holder } : cm;
+  }, [whatsappTarget, clients, clientAccounts]);
 
   return (
     <>
@@ -163,6 +180,16 @@ export function HistoryTab({
                   <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
+                      onClick={() => setWhatsappTarget(item)}
+                      className="ui-btn ui-btn-sm ui-btn-secondary text-emerald-400"
+                      title="Enviar este PDF pelo WhatsApp (Digisac)"
+                    >
+                      <WhatsAppIcon size={14} className="text-emerald-500" />
+                      WhatsApp
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setEmailTarget(item)}
                       className="ui-btn ui-btn-sm ui-btn-secondary"
                       title="Enviar este PDF por e-mail via Gmail"
@@ -203,6 +230,32 @@ export function HistoryTab({
         clientAccounts={clientAccounts}
         onClose={() => setEmailTarget(null)}
         onSent={(msg) => onNotify?.(msg, "success")}
+      />
+
+      <SendHistoryWhatsappModal
+        isOpen={Boolean(whatsappTarget)}
+        onClose={() => setWhatsappTarget(null)}
+        historyItem={
+          whatsappTarget
+            ? {
+                id: whatsappTarget.id,
+                client_mapping_id: whatsappTarget.client_mapping_id,
+                client_display_name: whatsappTarget.client_name,
+                holder_name:
+                  resolveHolderForClient(whatsappTarget.client_mapping_id)?.holder_name || null,
+                reference_month: whatsappTarget.reference_month,
+                generated_by_email: whatsappTarget.generated_by,
+                sha256_hash: whatsappTarget.sha256_hash,
+                created_at: whatsappTarget.created_at || new Date().toISOString(),
+              }
+            : null
+        }
+        clientMapping={resolvedWhatsappClient}
+        defaultMonth={defaultMonth}
+        whatsappTemplates={whatsappTemplates}
+        digisacStatus={digisacStatus}
+        onSuccess={(msg) => onNotify?.(msg, "success")}
+        onError={(err) => onNotify?.(err, "error")}
       />
     </>
   );

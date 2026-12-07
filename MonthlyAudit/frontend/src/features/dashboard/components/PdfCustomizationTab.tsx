@@ -6,23 +6,33 @@ import {
   Eye,
   FileImage,
   ImagePlus,
+  MessageSquareText,
   Pencil,
   Plus,
+  Star,
   Trash2,
   X,
 } from "lucide-react";
 import { AnimatedSelect } from "../../../components/AnimatedSelect";
+import { WhatsAppIcon } from "../../../components/SoftlanSystemIcons";
 import type { ToastTone } from "../../../components/ToastStack";
+import { apiFetch } from "../../../lib/api";
 import {
   modalBackdropVariants,
   modalPanelVariants,
   pageTransitionVariants,
 } from "../../../lib/motion";
-import type { PdfLetterhead, ReportTemplate } from "../../../types/audit";
+import type {
+  PdfLetterhead,
+  ReportTemplate,
+  WhatsappMessageTemplate,
+} from "../../../types/audit";
 
 interface PdfCustomizationTabProps {
   templates: ReportTemplate[];
   letterheads: PdfLetterhead[];
+  whatsappTemplates?: WhatsappMessageTemplate[];
+  onRefreshWhatsappTemplates?: () => Promise<void>;
   onCreateTemplate: (payload: {
     name: string;
     show_glpi_tickets: boolean;
@@ -61,10 +71,9 @@ interface PdfCustomizationTabProps {
   onNotify: (msg: string, tone?: ToastTone) => void;
 }
 
-/**
- * Normaliza qualquer imagem enviada para proporção A4 exata (1240x1754 px = 210:297)
- * sobre fundo branco limpo e estima margens seguras superior/inferior.
- */
+const DEFAULT_WA_BODY =
+  "Olá, *{titular}*! Segue em anexo o Relatório Executivo de Auditoria Técnica Mensal referente à competência *{competencia}* ({cliente}).\n\nCódigo de integridade SHA-256: `{hash}`\nAtenciosamente,\n*Equipe Softlan TI*";
+
 function normalizeLetterheadToA4(
   sourceUrl: string,
   fitMode: "contain" | "cover"
@@ -97,7 +106,6 @@ function normalizeLetterheadToA4(
       const offsetY = (targetH - drawH) / 2;
       ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
 
-      // Detecta a faixa ocupada por arte no topo e no rodapé para sugerir margens seguras
       let suggestedTopMm = 36;
       let suggestedBottomMm = 24;
       try {
@@ -136,7 +144,7 @@ function normalizeLetterheadToA4(
           suggestedBottomMm = Math.min(52, Math.max(18, detectedBottomMm));
         }
       } catch {
-        // Mantém margens padrão caso leitura de pixels falhe
+        // Mantém margens padrão
       }
 
       const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
@@ -150,6 +158,8 @@ function normalizeLetterheadToA4(
 export function PdfCustomizationTab({
   templates,
   letterheads,
+  whatsappTemplates = [],
+  onRefreshWhatsappTemplates,
   onCreateTemplate,
   onUpdateTemplate,
   onDeleteTemplate,
@@ -182,6 +192,14 @@ export function PdfCustomizationTab({
   const [tplBackups, setTplBackups] = useState(true);
   const [tplInventory, setTplInventory] = useState(true);
   const [savingTpl, setSavingTpl] = useState(false);
+
+  // Estado de Modelos de Mensagem WhatsApp (Digisac)
+  const [editingWaId, setEditingWaId] = useState<number | null>(null);
+  const [waName, setWaName] = useState("");
+  const [waDescription, setWaDescription] = useState("");
+  const [waBody, setWaBody] = useState(DEFAULT_WA_BODY);
+  const [waIsDefault, setWaIsDefault] = useState(false);
+  const [savingWa, setSavingWa] = useState(false);
 
   const applyA4Normalization = async (rawUrl: string, mode: "contain" | "cover") => {
     try {
@@ -308,6 +326,75 @@ export function PdfCustomizationTab({
       resetTemplateForm();
     } finally {
       setSavingTpl(false);
+    }
+  };
+
+  const resetWhatsappForm = () => {
+    setEditingWaId(null);
+    setWaName("");
+    setWaDescription("");
+    setWaBody(DEFAULT_WA_BODY);
+    setWaIsDefault(false);
+  };
+
+  const startEditWhatsappTemplate = (item: WhatsappMessageTemplate) => {
+    setEditingWaId(item.id);
+    setWaName(item.name);
+    setWaDescription(item.description || "");
+    setWaBody(item.message_body);
+    setWaIsDefault(item.is_default);
+  };
+
+  const handleSubmitWhatsappTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waName.trim() || !waBody.trim()) {
+      onNotify("Informe o nome e o texto do modelo de mensagem WhatsApp.", "warning");
+      return;
+    }
+    setSavingWa(true);
+    try {
+      const payload = {
+        name: waName.trim(),
+        description: waDescription.trim() || null,
+        message_body: waBody.trim(),
+        is_default: waIsDefault,
+      };
+      if (editingWaId) {
+        await apiFetch(`/api/v1/whatsapp-templates/${editingWaId}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        onNotify("Modelo de mensagem WhatsApp atualizado!", "success");
+      } else {
+        await apiFetch("/api/v1/whatsapp-templates", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        onNotify("Novo modelo de mensagem WhatsApp criado!", "success");
+      }
+      resetWhatsappForm();
+      await onRefreshWhatsappTemplates?.();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Erro ao salvar modelo de mensagem WhatsApp.",
+        "error"
+      );
+    } finally {
+      setSavingWa(false);
+    }
+  };
+
+  const handleDeleteWhatsappTemplate = async (item: WhatsappMessageTemplate) => {
+    try {
+      await apiFetch(`/api/v1/whatsapp-templates/${item.id}`, { method: "DELETE" });
+      onNotify(`Modelo "${item.name}" removido.`, "info");
+      if (editingWaId === item.id) resetWhatsappForm();
+      await onRefreshWhatsappTemplates?.();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Falha ao excluir modelo de mensagem.",
+        "error"
+      );
     }
   };
 
@@ -457,7 +544,7 @@ export function PdfCustomizationTab({
             </div>
           </form>
 
-          {/* Pré-visualização A4 ao Vivo com Linhas-Guia de Margem */}
+          {/* Pré-visualização A4 ao Vivo */}
           <div className="lg:col-span-4 flex flex-col items-center">
             <span className="text-[10px] font-mono uppercase tracking-wider theme-text-muted mb-2">
               Pré-Visualização A4 &amp; Área Útil do Texto
@@ -478,7 +565,6 @@ export function PdfCustomizationTab({
                 </div>
               )}
 
-              {/* Área segura delimitada pelas margens (mm -> % de 297mm / 210mm) */}
               <div
                 style={{
                   top: `${(lhMarginTop / 297) * 100}%`,
@@ -507,7 +593,6 @@ export function PdfCustomizationTab({
           </div>
         </div>
 
-        {/* Grade de Timbrados Salvos */}
         {letterheads.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 pt-2">
             {letterheads.map((lh) => (
@@ -733,6 +818,162 @@ export function PdfCustomizationTab({
                 <p className="text-xs theme-text-muted line-clamp-3 leading-relaxed">
                   {tpl.default_executive_summary || "Síntese gerencial dinâmica por competência."}
                 </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Modelos de Mensagem Padrão para Envio via WhatsApp (Digisac) */}
+      <section className="squircle-card p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold flex items-center gap-2">
+              <WhatsAppIcon size={20} className="text-emerald-500" />
+              Modelos de Envio Padrão — WhatsApp / Digisac ({whatsappTemplates.length})
+            </h2>
+            <p className="text-xs theme-text-muted">
+              Crie mensagens padrão personalizadas com variáveis dinâmicas (
+              <code>{"{titular}"}</code>, <code>{"{cliente}"}</code>,{" "}
+              <code>{"{competencia}"}</code> e <code>{"{hash}"}</code>) para envios manuais, em
+              lote e agendados.
+            </p>
+          </div>
+
+          {editingWaId && (
+            <button
+              type="button"
+              onClick={resetWhatsappForm}
+              className="ui-btn ui-btn-sm ui-btn-secondary"
+            >
+              <X className="w-3.5 h-3.5" /> Cancelar Edição
+            </button>
+          )}
+        </div>
+
+        <form
+          onSubmit={handleSubmitWhatsappTemplate}
+          className="p-4 sm:p-5 rounded-2xl theme-pill space-y-4"
+        >
+          <div className="grid md:grid-cols-12 gap-4">
+            <div className="md:col-span-5">
+              <label className="block text-xs font-semibold mb-1.5">
+                Nome do Modelo de Mensagem *
+              </label>
+              <input
+                type="text"
+                required
+                value={waName}
+                onChange={(e) => setWaName(e.target.value)}
+                placeholder="Ex: Envio Mensal Cartórios CNJ"
+                className="w-full ui-control"
+              />
+            </div>
+
+            <div className="md:col-span-7">
+              <label className="block text-xs font-semibold mb-1.5">
+                Descrição / Finalidade (Opcional)
+              </label>
+              <input
+                type="text"
+                value={waDescription}
+                onChange={(e) => setWaDescription(e.target.value)}
+                placeholder="Ex: Mensagem formal usada nos disparos recorrentes do dia 05"
+                className="w-full ui-control"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label className="text-xs font-semibold flex items-center gap-1.5">
+                <MessageSquareText className="w-3.5 h-3.5 text-emerald-500" />
+                Texto da Mensagem Padrão *
+              </label>
+              <span className="text-[11px] font-mono text-emerald-400">
+                Placeholders: {"{titular}"} • {"{cliente}"} • {"{competencia}"} • {"{hash}"}
+              </span>
+            </div>
+            <textarea
+              data-lenis-prevent
+              rows={4}
+              required
+              value={waBody}
+              onChange={(e) => setWaBody(e.target.value)}
+              className="w-full theme-input p-3.5 text-xs leading-relaxed"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-xs cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={waIsDefault}
+                onChange={(e) => setWaIsDefault(e.target.checked)}
+                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+              />
+              <span>Definir como modelo padrão principal para envios rápidos</span>
+            </label>
+
+            <button type="submit" disabled={savingWa} className="ui-btn theme-accent-bg">
+              <Check className="w-4 h-4" />
+              {savingWa
+                ? "Salvando..."
+                : editingWaId
+                  ? "Atualizar Mensagem Padrão"
+                  : "Salvar Modelo de Mensagem"}
+            </button>
+          </div>
+        </form>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {whatsappTemplates.map((item) => (
+            <div
+              key={item.id}
+              className="p-4 rounded-2xl theme-pill interactive-card flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-bold leading-snug">{item.name}</h3>
+                      {item.is_default && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase">
+                          <Star className="w-2.5 h-2.5 fill-emerald-400" /> Padrão
+                        </span>
+                      )}
+                    </div>
+                    {item.description && (
+                      <p className="text-[11px] theme-text-muted">{item.description}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEditWhatsappTemplate(item)}
+                      className="ui-btn ui-btn-sm ui-btn-secondary px-2"
+                      title="Editar mensagem padrão"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteWhatsappTemplate(item)}
+                      className="ui-btn ui-btn-sm ui-btn-secondary px-2 hover:bg-red-500/20 text-red-500"
+                      title="Excluir mensagem padrão"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <pre
+                  className="p-3 rounded-xl bg-black/20 border text-[11px] font-sans whitespace-pre-wrap leading-relaxed"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  {item.message_body}
+                </pre>
               </div>
             </div>
           ))}

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -6,17 +6,30 @@ import {
   Crown,
   Image as ImageIcon,
   ImagePlus,
+  KeyRound,
   Link2,
+  Loader2,
   Mail,
+  PlugZap,
+  Save,
   ShieldCheck,
   Trash2,
   Unlink,
   User as UserIcon,
   UserCog,
 } from "lucide-react";
+import { AnimatedSelect } from "../../../components/AnimatedSelect";
+import { WhatsAppIcon } from "../../../components/SoftlanSystemIcons";
 import type { ToastTone } from "../../../components/ToastStack";
+import { apiFetch } from "../../../lib/api";
 import { pageTransitionVariants } from "../../../lib/motion";
-import type { GmailStatus, ManagedUser, UserProfile } from "../../../types/audit";
+import type {
+  DigisacConfig,
+  DigisacServiceItem,
+  GmailStatus,
+  ManagedUser,
+  UserProfile,
+} from "../../../types/audit";
 
 interface AdminTabProps {
   user: UserProfile;
@@ -28,6 +41,7 @@ interface AdminTabProps {
   onSaveSignature: (dataUrl: string) => Promise<void>;
   onDeleteSignature: () => void;
   onRoleToggle: (targetUser: ManagedUser, newRole: "admin" | "user") => void;
+  onRefreshDigisac?: () => Promise<void>;
   onNotify: (msg: string, tone?: ToastTone) => void;
 }
 
@@ -41,10 +55,106 @@ export function AdminTab({
   onSaveSignature,
   onDeleteSignature,
   onRoleToggle,
+  onRefreshDigisac,
   onNotify,
 }: AdminTabProps) {
   const [uploadingSignature, setUploadingSignature] = useState(false);
   const signatureInputRef = useRef<HTMLInputElement>(null);
+
+  // Estado da Integração Digisac (WhatsApp)
+  const [digisacConfig, setDigisacConfig] = useState<DigisacConfig | null>(null);
+  const [digisacUrl, setDigisacUrl] = useState("https://softlanti.digisac.app");
+  const [digisacToken, setDigisacToken] = useState("");
+  const [digisacServiceId, setDigisacServiceId] = useState("");
+  const [digisacServiceName, setDigisacServiceName] = useState("");
+  const [digisacEnabled, setDigisacEnabled] = useState(true);
+  const [digisacServices, setDigisacServices] = useState<DigisacServiceItem[]>([]);
+  const [testingDigisac, setTestingDigisac] = useState(false);
+  const [savingDigisac, setSavingDigisac] = useState(false);
+
+  const loadDigisacConfig = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const data = await apiFetch<DigisacConfig>("/api/v1/admin/digisac/config");
+      setDigisacConfig(data);
+      setDigisacUrl(data.base_url || "https://softlanti.digisac.app");
+      setDigisacServiceId(data.default_service_id || "");
+      setDigisacServiceName(data.default_service_name || "");
+      setDigisacEnabled(data.is_enabled);
+    } catch {
+      // ignora caso ainda não configurado
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    loadDigisacConfig();
+  }, [loadDigisacConfig]);
+
+  const handleTestDigisac = async () => {
+    setTestingDigisac(true);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        message: string;
+        services: DigisacServiceItem[];
+      }>("/api/v1/admin/digisac/test", {
+        method: "POST",
+        body: JSON.stringify({
+          base_url: digisacUrl.trim(),
+          api_token: digisacToken.trim() || null,
+          default_service_id: digisacServiceId || null,
+          default_service_name: digisacServiceName || null,
+          is_enabled: digisacEnabled,
+        }),
+      });
+      if (res.ok) {
+        setDigisacServices(res.services || []);
+        if (!digisacServiceId && res.services?.length > 0) {
+          setDigisacServiceId(res.services[0].id);
+          setDigisacServiceName(res.services[0].name);
+        }
+        onNotify(res.message, "success");
+      } else {
+        onNotify(res.message, "error");
+      }
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Falha ao testar conexão com o Digisac.",
+        "error"
+      );
+    } finally {
+      setTestingDigisac(false);
+    }
+  };
+
+  const handleSaveDigisac = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingDigisac(true);
+    try {
+      const selectedSrv = digisacServices.find((s) => s.id === digisacServiceId);
+      const saved = await apiFetch<DigisacConfig>("/api/v1/admin/digisac/config", {
+        method: "PUT",
+        body: JSON.stringify({
+          base_url: digisacUrl.trim(),
+          api_token: digisacToken.trim() || null,
+          default_service_id: digisacServiceId || null,
+          default_service_name: selectedSrv?.name || digisacServiceName || null,
+          is_enabled: digisacEnabled,
+        }),
+      });
+      setDigisacConfig(saved);
+      setDigisacToken("");
+      onNotify("Vínculo com o Digisac (WhatsApp) salvo com sucesso!", "success");
+      await onRefreshDigisac?.();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Erro ao salvar configuração Digisac.",
+        "error"
+      );
+    } finally {
+      setSavingDigisac(false);
+    }
+  };
 
   const handleSignatureFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -163,7 +273,140 @@ export function AdminTab({
         </div>
       </section>
 
-      {/* 3. Cartão de Assinatura Corporativa no E-mail */}
+      {/* 3. Vínculo Digisac API para Envio de Relatórios via WhatsApp */}
+      {isAdmin && (
+        <form onSubmit={handleSaveDigisac} className="squircle-card p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="h-11 w-11 rounded-2xl theme-pill flex items-center justify-center shrink-0">
+                <WhatsAppIcon size={20} className="text-emerald-500" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm sm:text-base font-bold">
+                    Vínculo Digisac (Envio de Relatórios via WhatsApp)
+                  </h3>
+                  {digisacConfig?.has_token && digisacConfig?.is_enabled ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[10px] font-bold uppercase">
+                      <CheckCircle2 className="w-3 h-3" /> Ativo ({digisacConfig.masked_token})
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold uppercase">
+                      <AlertTriangle className="w-3 h-3" /> Aguardando Token
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs theme-text-muted mt-0.5">
+                  Conecta a plataforma à instância <code>softlanti.digisac.app</code> para envio
+                  direto de PDFs sem abertura de ticket na fila de atendimento.
+                </p>
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={digisacEnabled}
+                onChange={(e) => setDigisacEnabled(e.target.checked)}
+                className="rounded accent-emerald-500"
+              />
+              Integração Ativa
+            </label>
+          </div>
+
+          <div className="grid md:grid-cols-12 gap-4 pt-1">
+            <div className="md:col-span-4">
+              <label className="block text-xs font-semibold mb-1.5">URL da Instância Digisac</label>
+              <input
+                type="url"
+                required
+                value={digisacUrl}
+                onChange={(e) => setDigisacUrl(e.target.value)}
+                placeholder="https://softlanti.digisac.app"
+                className="w-full ui-control font-mono text-xs"
+              />
+            </div>
+
+            <div className="md:col-span-5">
+              <label className="block text-xs font-semibold mb-1.5 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
+                Token de Acesso Pessoal (Bearer Token)
+              </label>
+              <input
+                type="password"
+                value={digisacToken}
+                onChange={(e) => setDigisacToken(e.target.value)}
+                placeholder={
+                  digisacConfig?.has_token
+                    ? "Deixe em branco para manter o token salvo ou cole um novo"
+                    : "Cole o Token gerado em Configurações > Tokens no Digisac"
+                }
+                className="w-full ui-control font-mono text-xs"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs font-semibold mb-1.5">
+                Conexão WhatsApp Padrão
+              </label>
+              {digisacServices.length > 0 ? (
+                <AnimatedSelect
+                  value={digisacServiceId}
+                  onChange={(val) => {
+                    setDigisacServiceId(val);
+                    const srv = digisacServices.find((s) => s.id === val);
+                    setDigisacServiceName(srv?.name || "");
+                  }}
+                  searchable={false}
+                  options={digisacServices.map((srv) => ({
+                    value: srv.id,
+                    label: srv.name,
+                    sublabel: srv.status || "ativo",
+                  }))}
+                />
+              ) : (
+                <div className="ui-control flex items-center text-xs theme-text-muted truncate">
+                  {digisacServiceName || "Automática (1ª conexão ativa)"}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div
+            className="pt-3 border-t flex flex-wrap items-center justify-end gap-2.5"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <button
+              type="button"
+              disabled={testingDigisac}
+              onClick={handleTestDigisac}
+              className="ui-btn ui-btn-sm ui-btn-secondary"
+            >
+              {testingDigisac ? (
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+              ) : (
+                <PlugZap className="w-4 h-4 text-emerald-500" />
+              )}
+              {testingDigisac ? "Testando..." : "Testar & Listar Conexões"}
+            </button>
+
+            <button
+              type="submit"
+              disabled={savingDigisac}
+              className="ui-btn ui-btn-sm theme-accent-bg"
+            >
+              {savingDigisac ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              {savingDigisac ? "Salvando..." : "Salvar Vínculo Digisac"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* 4. Cartão de Assinatura Corporativa no E-mail */}
       <section className="squircle-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -233,7 +476,7 @@ export function AdminTab({
         )}
       </section>
 
-      {/* 4. Permissões de Usuários (Exclusivo Administradores) */}
+      {/* 5. Permissões de Usuários (Exclusivo Administradores) */}
       {isAdmin && (
         <section className="squircle-card p-5 sm:p-6 space-y-4">
           <div>

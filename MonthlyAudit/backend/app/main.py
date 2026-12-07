@@ -2,6 +2,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, text
+
+from app.api.digisac_routes import digisac_router
 from app.api.routes import router
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, init_db
@@ -13,18 +15,17 @@ async def _ensure_gmail_columns() -> None:
     """Garante que as colunas incrementais existam em bancos PostgreSQL já criados."""
     async with AsyncSessionLocal() as db:
         await db.execute(
-            text(
-                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_refresh_token_enc TEXT;"
-            )
+            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_refresh_token_enc TEXT;")
+        )
+        await db.execute(
+            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_connected_at TIMESTAMPTZ;")
+        )
+        await db.execute(
+            text("ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS email_signature_data TEXT;")
         )
         await db.execute(
             text(
-                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS gmail_connected_at TIMESTAMPTZ;"
-            )
-        )
-        await db.execute(
-            text(
-                "ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS email_signature_data TEXT;"
+                "ALTER TABLE client_accounts ADD COLUMN IF NOT EXISTS whatsapp_numbers JSONB NOT NULL DEFAULT '[]'::jsonb;"
             )
         )
         await db.execute(
@@ -40,6 +41,21 @@ async def _ensure_gmail_columns() -> None:
         await db.execute(
             text(
                 "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS letterhead_id INTEGER REFERENCES pdf_letterheads(id) ON DELETE SET NULL;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS dispatch_channel VARCHAR(32) NOT NULL DEFAULT 'email';"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS whatsapp_recipients JSONB NOT NULL DEFAULT '[]'::jsonb;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE scheduled_email_jobs ADD COLUMN IF NOT EXISTS whatsapp_template_id INTEGER REFERENCES whatsapp_message_templates(id) ON DELETE SET NULL;"
             )
         )
         await db.execute(
@@ -107,7 +123,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Softlan TI - Monthly Audit API",
-    version="2.7.0",
+    version="2.8.0",
     lifespan=lifespan,
     docs_url="/api/docs" if settings.APP_ENV != "production" else None,
     redoc_url=None,
@@ -122,8 +138,9 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(digisac_router, prefix="/api/v1")
 
 
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "service": "softlan-monthly-audit"}
+    return {"status": "ok", "service": "softlan-monthly-audit", "version": "2.8.0"}

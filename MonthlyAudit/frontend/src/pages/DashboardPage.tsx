@@ -54,6 +54,7 @@ import {
   IconGlpiService,
   RackServerIcon,
   SuperellipseTile,
+  WhatsAppIcon,
   WorkstationDesktopIcon,
 } from "../components/SoftlanSystemIcons";
 import { ToastStack, type ToastItem, type ToastTone } from "../components/ToastStack";
@@ -64,6 +65,7 @@ import { HistoryTab } from "../features/dashboard/components/HistoryTab";
 import { HomeTab } from "../features/dashboard/components/HomeTab";
 import { PdfCustomizationTab } from "../features/dashboard/components/PdfCustomizationTab";
 import { SchedulesTab } from "../features/dashboard/components/SchedulesTab";
+import { WhatsAppTab } from "../features/dashboard/components/WhatsAppTab";
 import { THEMES, isServerAsset, normalizeSearch } from "../features/dashboard/constants";
 import { apiDownloadPdf, apiFetch } from "../lib/api";
 import {
@@ -77,12 +79,14 @@ import type {
   ClientAccount,
   ClientMapping,
   DashboardTabKey,
+  DigisacStatus,
   GmailStatus,
   HistoryRecord,
   ManagedUser,
   PdfLetterhead,
   ReportTemplate,
   UserProfile,
+  WhatsappMessageTemplate,
 } from "../types/audit";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -145,7 +149,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  const [tab, setTab] = useState<DashboardTabKey>("home");
+  const [tab, setTab] = useState<DashboardTabKey | "whatsapp">("home");
   const [auditSubView, setAuditSubView] = useState<"all" | "executive" | "backups" | "assets">(
     "all"
   );
@@ -169,6 +173,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const [clientAccounts, setClientAccounts] = useState<ClientAccount[]>([]);
   const [templates, setTemplates] = useState<ReportTemplate[]>([]);
   const [letterheads, setLetterheads] = useState<PdfLetterhead[]>([]);
+  const [whatsappTemplates, setWhatsappTemplates] = useState<WhatsappMessageTemplate[]>([]);
+  const [digisacStatus, setDigisacStatus] = useState<DigisacStatus | null>(null);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [gmail, setGmail] = useState<GmailStatus | null>(null);
   const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
@@ -215,7 +221,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     return () => window.clearTimeout(timer);
   }, [sidebarExpanded]);
 
-  // Animações de Scroll GPU-Only no modelo TILT IN (perspectiva 3D com limpeza de transform pós-entrada)
   useEffect(() => {
     if (!mainContentRef.current) return;
 
@@ -387,6 +392,15 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     }, 3800);
   };
 
+  const refreshDigisacAndWhatsappTemplates = async () => {
+    const [dSt, waTpls] = await Promise.all([
+      apiFetch<DigisacStatus>("/api/v1/digisac/status").catch(() => null),
+      apiFetch<WhatsappMessageTemplate[]>("/api/v1/whatsapp-templates").catch(() => []),
+    ]);
+    if (dSt) setDigisacStatus(dSt);
+    setWhatsappTemplates(waTpls || []);
+  };
+
   const loadInitialData = async () => {
     const [cList, accList, tList, hList, lhList, gStatus] = await Promise.all([
       apiFetch<ClientMapping[]>("/api/v1/clients"),
@@ -402,6 +416,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     setHistory(hList || []);
     setLetterheads(lhList || []);
     if (gStatus) setGmail(gStatus);
+
+    await refreshDigisacAndWhatsappTemplates();
 
     if (isAdmin) {
       const uList = await apiFetch<ManagedUser[]>("/api/v1/admin/users").catch(() => []);
@@ -430,7 +446,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     }
   }, []);
 
-  const navigateTo = (target: DashboardTabKey) => {
+  const navigateTo = (target: DashboardTabKey | "whatsapp") => {
     setTab(target);
     setAccountMenuOpen(false);
     setSidebarUserMenuOpen(false);
@@ -846,14 +862,19 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     return map;
   }, [auditData]);
 
+  const WhatsAppNavIcon = ({ className = "w-[18px] h-[18px]" }: { className?: string }) => (
+    <WhatsAppIcon size={18} className={className} />
+  );
+
   const primaryNavTabs: {
-    id: DashboardTabKey;
+    id: DashboardTabKey | "whatsapp";
     label: string;
-    icon: typeof Home;
+    icon: any;
     badge?: number;
   }[] = [
     { id: "home", label: "Início", icon: Home },
     { id: "audit", label: "Estúdio", icon: FileText },
+    { id: "whatsapp", label: "WhatsApp", icon: WhatsAppNavIcon },
     { id: "schedules", label: "Agendamentos", icon: Mail },
     { id: "history", label: "Histórico", icon: History, badge: history.length },
     ...(isAdmin
@@ -913,9 +934,34 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     { key: "show_glpi_inventory", label: "Anexo Inventário" },
   ];
 
+  const enrichedClientsWithHolders = useMemo(() => {
+    return clients.map((c) => {
+      const holder =
+        (c.client_account_id
+          ? clientAccounts.find((a) => a.id === c.client_account_id)
+          : clientAccounts.find((a) => a.glpi_entity_id === c.glpi_entity_id)) || null;
+      return { ...c, client_account: holder };
+    });
+  }, [clients, clientAccounts]);
+
+  const mappedHistoryItemsForWhatsapp = useMemo(() => {
+    return history.map((h) => {
+      const cm = enrichedClientsWithHolders.find((c) => c.id === h.client_mapping_id);
+      return {
+        id: h.id,
+        client_mapping_id: h.client_mapping_id,
+        client_display_name: h.client_name,
+        holder_name: cm?.client_account?.holder_name || null,
+        reference_month: h.reference_month,
+        generated_by_email: h.generated_by,
+        sha256_hash: h.sha256_hash,
+        created_at: h.created_at || new Date().toISOString(),
+      };
+    });
+  }, [history, enrichedClientsWithHolders]);
+
   const renderSidebarContent = (expanded: boolean, isMobile = false) => (
     <div className="push-sidebar-surface h-full rounded-[26px] flex flex-col justify-between p-3.5 select-none">
-      {/* TOPO DA SIDEBAR (Marca contida sem sobreposição + Botão de Retração Push) */}
       <div className="space-y-4 min-h-0 flex flex-col flex-1">
         <div
           className={`flex items-center ${
@@ -963,7 +1009,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
           )}
         </div>
 
-        {/* LISTA DE NAVEGAÇÃO PRINCIPAL */}
         <nav
           aria-label="Navegação lateral principal"
           className="sidebar-nav-scroll flex-1 overflow-y-auto space-y-1 pr-0.5"
@@ -986,7 +1031,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <IconComp className="w-[18px] h-[18px] shrink-0" />
+                  <IconComp
+                    className={`w-[18px] h-[18px] shrink-0 ${
+                      item.id === "whatsapp" && !isActive ? "text-emerald-500" : ""
+                    }`}
+                  />
                   {expanded && <span className="truncate">{item.label}</span>}
                 </div>
 
@@ -1036,7 +1085,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         </nav>
       </div>
 
-      {/* BASE DA SIDEBAR */}
       <div className="space-y-3 pt-2">
         {expanded ? (
           <div
@@ -1145,7 +1193,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   borderColor: "var(--border-subtle)",
                 }}
                 className={`absolute ${
-                  expanded ? "left-0 right-0 bottom-[calc(100%+8px)]" : "left-[calc(100%+12px)] bottom-0 w-56"
+                  expanded
+                    ? "left-0 right-0 bottom-[calc(100%+8px)]"
+                    : "left-[calc(100%+12px)] bottom-0 w-56"
                 } rounded-2xl border shadow-2xl p-2 space-y-1 z-50`}
               >
                 <button
@@ -1190,7 +1240,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
 
-      {/* SIDEBAR DESKTOP NO MODELO PUSH (292px aberta / 84px recolhida) */}
       <aside
         aria-label="Menu lateral"
         style={{ width: sidebarExpanded ? 292 : 84 }}
@@ -1201,7 +1250,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         </div>
       </aside>
 
-      {/* DRAWER MOBILE (< 768px) */}
       <AnimatePresence>
         {mobileSidebarOpen && (
           <motion.div
@@ -1226,10 +1274,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         )}
       </AnimatePresence>
 
-      {/* ÁREA PRINCIPAL EMPURRADA PELA SIDEBAR */}
       <div className="flex-1 min-w-0 flex flex-col justify-between relative z-10 min-h-[100svh]">
         <div className="w-full">
-          {/* HEADER SUPERIOR LIMPO (Sem dock redundante e sem botões + / avião de papel) */}
           <header className="sticky top-0 z-40 w-full px-[var(--gutter-inline)] pt-3.5 pb-1.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 md:hidden">
               <button
@@ -1242,7 +1288,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
               </button>
             </div>
 
-            {/* CLUSTER DIREITO DO HEADER: Busca Rápida + Aparência + Notificações + Conta */}
             <div className="flex items-center gap-2 ml-auto">
               <div ref={quickSearchRef} className="relative hidden sm:block">
                 <div
@@ -1353,7 +1398,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 style={{ backgroundColor: "var(--border-subtle)" }}
               />
 
-              {/* Ícone de Aparência / Tema */}
               <div ref={themeMenuRef} className="relative shrink-0">
                 <button
                   type="button"
@@ -1416,7 +1460,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 </AnimatePresence>
               </div>
 
-              {/* Sino de Status Operacional */}
               <div ref={bellMenuRef} className="relative shrink-0">
                 <button
                   type="button"
@@ -1470,6 +1513,23 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                         )}
                       </div>
 
+                      <div className="p-2.5 rounded-xl theme-pill flex items-center justify-between gap-2">
+                        <span className="theme-text-muted">Digisac WhatsApp</span>
+                        {digisacStatus?.configured ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Conectado
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => navigateTo("admin")}
+                            className="text-amber-400 font-bold hover:underline cursor-pointer"
+                          >
+                            Vincular em Admin →
+                          </button>
+                        )}
+                      </div>
+
                       <div className="flex items-center justify-between text-[11px] font-mono theme-text-muted px-1">
                         <span>PDFs Arquivados:</span>
                         <strong className="theme-text-primary">{history.length}</strong>
@@ -1479,7 +1539,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 </AnimatePresence>
               </div>
 
-              {/* Avatar Circular do Usuário */}
               <div ref={accountMenuRef} className="relative shrink-0">
                 <button
                   type="button"
@@ -1649,8 +1708,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 <ArrowRight className="w-3.5 h-3.5 text-emerald-500" />
                               </h3>
                               <p className="text-xs theme-text-muted mt-1 leading-relaxed">
-                                Classe, Titular, múltiplos e-mails, CNS, CPF/CNPJ e importação
-                                automática do chamado GLPI.
+                                Classe, Titular, múltiplos e-mails, WhatsApp, CNS, CPF/CNPJ e
+                                importação do GLPI.
                               </p>
                             </div>
                           </button>
@@ -1674,8 +1733,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                 <ArrowRight className="w-3.5 h-3.5 text-sky-400" />
                               </h3>
                               <p className="text-xs theme-text-muted mt-1 leading-relaxed">
-                                Modelos de relatório, parecer executivo padrão e papéis timbrados A4
-                                com pré-visualização.
+                                Modelos de relatório, mensagens padrão WhatsApp e papéis timbrados
+                                A4.
                               </p>
                             </div>
                           </button>
@@ -1684,30 +1743,30 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
 
                       <button
                         type="button"
-                        onClick={() => navigateTo("admin")}
+                        onClick={() => navigateTo("whatsapp")}
                         className="squircle-card scroll-card interactive-card p-5 text-left flex flex-col justify-between gap-3 cursor-pointer"
                       >
                         <div className="flex items-center justify-between">
-                          <SuperellipseTile size="sm" tone="accent">
-                            <ShieldCheck className="w-5 h-5 theme-accent-text" />
+                          <SuperellipseTile size="sm" tone="emerald">
+                            <WhatsAppIcon size={20} className="text-emerald-500" />
                           </SuperellipseTile>
                           <span
                             className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full ${
-                              gmail?.connected
+                              digisacStatus?.configured
                                 ? "bg-emerald-500/15 text-emerald-400"
                                 : "bg-amber-500/15 text-amber-400"
                             }`}
                           >
-                            {gmail?.connected ? "Gmail Ativo" : "Conectar Gmail"}
+                            {digisacStatus?.configured ? "Digisac Ativo" : "Vincular Digisac"}
                           </span>
                         </div>
                         <div>
                           <h3 className="text-sm font-bold flex items-center gap-1.5">
-                            Admin <ArrowRight className="w-3.5 h-3.5 theme-accent-text" />
+                            Central WhatsApp <ArrowRight className="w-3.5 h-3.5 text-emerald-500" />
                           </h3>
                           <p className="text-xs theme-text-muted mt-1 leading-relaxed">
-                            Vínculo OAuth do Gmail, cartão de assinatura corporativa e permissões de
-                            usuários.
+                            Disparos individuais, envios em lote com cadência segura e logs
+                            Digisac.
                           </p>
                         </div>
                       </button>
@@ -2288,7 +2347,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                                   Ocupação de Disco &amp; Armazenamento Monitorado (%)
                                 </div>
                                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                                  {auditData.backup_summary.disk_usage.map((d) => {
+                                 {(auditData.backup_summary.disk_usage ?? []).map((d) => {
                                     const isCloudOrNas =
                                       d.volume.toLowerCase().includes("replica") ||
                                       d.volume.toLowerCase().includes("nuvem") ||
@@ -2545,13 +2604,31 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 </motion.div>
               )}
 
+              {tab === "whatsapp" && (
+                <WhatsAppTab
+                  clients={enrichedClientsWithHolders}
+                  history={mappedHistoryItemsForWhatsapp}
+                  reportTemplates={templates}
+                  letterheads={letterheads}
+                  whatsappTemplates={whatsappTemplates}
+                  digisacStatus={digisacStatus}
+                  onRefreshDigisac={refreshDigisacAndWhatsappTemplates}
+                  onNavigateTab={(t) =>
+                    navigateTo(t === "pdf-customization" ? "pdf-studio" : (t as any))
+                  }
+                  onToast={(type, message) => notify(message, type)}
+                />
+              )}
+
               {tab === "schedules" && (
                 <SchedulesTab
                   clients={clients}
                   clientAccounts={clientAccounts}
                   templates={templates}
                   letterheads={letterheads}
+                  whatsappTemplates={whatsappTemplates}
                   gmail={gmail}
+                  digisacStatus={digisacStatus}
                   preselectedClientId={scheduleTargetClientId}
                   onClearPreselectedClient={() => setScheduleTargetClientId(null)}
                   onOpenGmailSettings={() => navigateTo("admin")}
@@ -2565,6 +2642,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   history={history}
                   clients={clients}
                   clientAccounts={clientAccounts}
+                  whatsappTemplates={whatsappTemplates}
+                  digisacStatus={digisacStatus}
                   isAdmin={isAdmin}
                   defaultMonth={referenceMonth}
                   onDeleteHistory={handleDeleteHistory}
@@ -2576,6 +2655,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 <EcosystemsTab
                   clients={clients}
                   clientAccounts={clientAccounts}
+                  templates={templates}
+                  whatsappTemplates={whatsappTemplates}
+                  digisacStatus={digisacStatus}
+                  defaultMonth={referenceMonth}
                   onOpenAudit={(clientId) => {
                     setSelectedClientId(clientId);
                     navigateTo("audit");
@@ -2597,6 +2680,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                     setModalOpen(true);
                   }}
                   onDeleteClient={handleDeleteEcosystem}
+                  onNotify={notify}
                 />
               )}
 
@@ -2620,6 +2704,8 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                 <PdfCustomizationTab
                   templates={templates}
                   letterheads={letterheads}
+                  whatsappTemplates={whatsappTemplates}
+                  onRefreshWhatsappTemplates={refreshDigisacAndWhatsappTemplates}
                   onCreateTemplate={handleCreateTemplate}
                   onUpdateTemplate={handleUpdateTemplate}
                   onDeleteTemplate={handleDeleteTemplate}
@@ -2640,6 +2726,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   onSaveSignature={handleSaveSignature}
                   onDeleteSignature={handleDeleteSignature}
                   onRoleToggle={handleRoleToggle}
+                  onRefreshDigisac={refreshDigisacAndWhatsappTemplates}
                   onNotify={notify}
                 />
               )}
