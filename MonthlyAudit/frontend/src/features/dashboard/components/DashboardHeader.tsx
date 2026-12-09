@@ -21,6 +21,7 @@ import {
   User as UserIcon,
   UserCog,
 } from "lucide-react";
+import { InteractiveBackgroundSwitch } from "../../../components/InteractiveBackgroundSwitch";
 import { WhatsAppIcon } from "../../../components/SoftlanSystemIcons";
 import { inputPopoverVariants } from "../../../lib/motion";
 import type {
@@ -37,12 +38,14 @@ interface DashboardHeaderProps {
   user: UserProfile;
   isAdmin: boolean;
   theme: AppTheme;
+  interactiveBg: boolean;
   clients: ClientMapping[];
   historyCount: number;
   referenceMonth: string;
   gmail: GmailStatus | null;
   digisacStatus: DigisacStatus | null;
   onThemeChange: (nextTheme: AppTheme) => void;
+  onInteractiveBgChange: (nextEnabled: boolean) => void;
   onNavigate: (target: DashboardTabKey) => void;
   onSelectClientForAudit: (clientId: string) => void;
   onOpenMobileSidebar: () => void;
@@ -57,12 +60,14 @@ export function DashboardHeader({
   user,
   isAdmin,
   theme,
+  interactiveBg,
   clients,
   historyCount,
   referenceMonth,
   gmail,
   digisacStatus,
   onThemeChange,
+  onInteractiveBgChange,
   onNavigate,
   onSelectClientForAudit,
   onOpenMobileSidebar,
@@ -234,7 +239,7 @@ export function DashboardHeader({
                         }}
                         className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between text-xs hover:bg-[var(--bg-hover)] transition cursor-pointer"
                       >
-                        <span className="flex items-center gap-2 font-semibold">
+                        <span className="flex items-center gap-2 font-medium">
                           <IconComp className="w-3.5 h-3.5 theme-accent-text" />
                           {item.label}
                         </span>
@@ -309,57 +314,65 @@ export function DashboardHeader({
                   backgroundColor: "var(--bg-surface-strong)",
                   borderColor: "var(--border-subtle)",
                 }}
-                className="absolute right-0 mt-2 w-64 rounded-2xl border shadow-2xl p-2 space-y-1 z-50 max-h-72 overflow-y-auto overscroll-contain"
+                className="absolute right-0 mt-2 w-64 sm:w-72 rounded-2xl border shadow-2xl p-2 z-50 flex flex-col gap-1.5"
               >
-                <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-widest theme-text-muted">
+                <div className="px-2.5 pt-1 text-[10px] font-mono uppercase tracking-widest theme-text-muted">
                   Tema visual
                 </div>
-                {THEMES.map((item) => {
-                  const selected = item.value === theme;
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      onClick={() => {
-                        onThemeChange(item.value);
-                        setThemeMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer theme-text-primary ${
-                        selected
-                          ? "bg-[var(--bg-hover)] font-bold"
-                          : "hover:bg-[var(--bg-hover)]"
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate font-semibold theme-text-primary">
-                            {item.label}
-                          </span>
-                          {item.swatches && (
-                            <span
-                              className="inline-flex items-center -space-x-1 shrink-0"
-                              title="Paleta 60% Fundo · 30% Apoio · 10% Destaque"
-                            >
-                              {item.swatches.map((hex, i) => (
-                                <span
-                                  key={`${item.value}-${hex}-${i}`}
-                                  style={{ backgroundColor: hex }}
-                                  className="w-3 h-3 rounded-full border border-black/30 shadow-sm"
-                                />
-                              ))}
+
+                <div className="space-y-1 max-h-60 overflow-y-auto overscroll-contain pr-0.5">
+                  {THEMES.map((item) => {
+                    const selected = item.value === theme;
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        onClick={() => {
+                          onThemeChange(item.value);
+                          setThemeMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer theme-text-primary ${
+                          selected
+                            ? "bg-[var(--bg-hover)] font-bold"
+                            : "hover:bg-[var(--bg-hover)]"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-semibold theme-text-primary">
+                              {item.label}
                             </span>
+                            {item.swatches && (
+                              <span
+                                className="inline-flex items-center -space-x-1 shrink-0"
+                                title="Paleta 60% Fundo · 30% Apoio · 10% Destaque"
+                              >
+                                {item.swatches.map((hex, i) => (
+                                  <span
+                                    key={`${item.value}-${hex}-${i}`}
+                                    style={{ backgroundColor: hex }}
+                                    className="w-3 h-3 rounded-full border border-black/30 shadow-sm"
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                          {item.sublabel && (
+                            <div className="text-[10px] theme-text-muted truncate mt-0.5">
+                              {item.sublabel}
+                            </div>
                           )}
                         </div>
-                        {item.sublabel && (
-                          <div className="text-[10px] theme-text-muted truncate mt-0.5">
-                            {item.sublabel}
-                          </div>
-                        )}
-                      </div>
-                      {selected && <Check className="w-3.5 h-3.5 theme-accent-text shrink-0" />}
-                    </button>
-                  );
-                })}
+                        {selected && <Check className="w-3.5 h-3.5 theme-accent-text shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <InteractiveBackgroundSwitch
+                  enabled={interactiveBg}
+                  onChange={onInteractiveBgChange}
+                />
               </motion.div>
             )}
           </AnimatePresence>

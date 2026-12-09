@@ -38,6 +38,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     const saved = localStorage.getItem("softlan_theme") as AppTheme | null;
     return saved && THEMES.some((t) => t.value === saved) ? saved : "softlan";
   });
+  const [interactiveBg, setInteractiveBg] = useState<boolean>(
+    () => localStorage.getItem("softlan_interactive_bg") !== "off"
+  );
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(
     () => localStorage.getItem("softlan_sidebar_push") !== "collapsed"
   );
@@ -60,6 +63,10 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("softlan_theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem("softlan_interactive_bg", interactiveBg ? "on" : "off");
+  }, [interactiveBg]);
 
   useEffect(() => {
     localStorage.setItem("softlan_sidebar_push", sidebarExpanded ? "expanded" : "collapsed");
@@ -94,7 +101,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         />
       )}
 
-      <HeroShaderCanvas theme={theme} isLoading={data.collecting || data.exporting} />
+      <HeroShaderCanvas
+        theme={theme}
+        isLoading={data.collecting || data.exporting}
+        interactive={interactiveBg}
+      />
       <LiquidGlassDefs active={theme === "liquid-glass"} />
       <div className="gsap-scroll-progress" aria-hidden="true" />
       <ToastStack toasts={data.toasts} onDismiss={data.dismissToast} />
@@ -121,12 +132,14 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
             user={user}
             isAdmin={isAdmin}
             theme={theme}
+            interactiveBg={interactiveBg}
             clients={data.clients}
             historyCount={data.history.length}
             referenceMonth={data.referenceMonth}
             gmail={data.gmail}
             digisacStatus={data.digisacStatus}
             onThemeChange={setTheme}
+            onInteractiveBgChange={setInteractiveBg}
             onNavigate={navigateTo}
             onSelectClientForAudit={(clientId) => {
               data.setSelectedClientId(clientId);
