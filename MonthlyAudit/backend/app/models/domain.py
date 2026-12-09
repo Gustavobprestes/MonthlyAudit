@@ -43,7 +43,6 @@ class SystemIntegrationConfig(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-
 class ClientAccount(Base):
     """Cadastro de informações do titular da serventia extrajudicial ou conta corporativa."""
 
@@ -51,8 +50,9 @@ class ClientAccount(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     registry_class: Mapped[str] = mapped_column(
-        String(150), default="Serventia Extrajudicial", nullable=False
+        String(150), default="Classe 1", nullable=False
     )
+    registry_type: Mapped[str | None] = mapped_column(String(180), nullable=True)
     holder_name: Mapped[str] = mapped_column(String(255), nullable=False)
     legal_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     document_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
@@ -64,7 +64,6 @@ class ClientAccount(Base):
     source_ticket_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
 
 class ClientMapping(Base):
     """Mapeia a identidade unificada do cliente entre GLPI, Bitdefender, Zabbix e Conta do Titular."""

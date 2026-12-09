@@ -1,6 +1,8 @@
 import asyncio
+import logging
 import re
 from datetime import datetime, timedelta, timezone
+from typing import Any, Awaitable
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -46,7 +48,29 @@ from app.services.pdf_service import generate_softlan_audit_pdf
 from app.services.scheduler_service import execute_scheduled_job
 from app.services.zabbix_service import ZabbixService
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1")
+
+EXTERNAL_COLLECT_TIMEOUT_SECONDS = 45.0
+
+
+async def _collect_source_safely(
+    source_name: str,
+    coro: Awaitable[Any],
+    timeout_seconds: float = EXTERNAL_COLLECT_TIMEOUT_SECONDS,
+) -> tuple[Any | None, str | None]:
+    """Executa a coleta de uma API externa com timeout e isolamento de falha."""
+    try:
+        result = await asyncio.wait_for(coro, timeout=timeout_seconds)
+        return result, None
+    except asyncio.TimeoutError:
+        msg = f"{source_name}: tempo limite excedido ({int(timeout_seconds)}s)."
+        logger.warning("Timeout na coleta de %s", source_name)
+        return None, msg
+    except Exception as exc:
+        msg = f"{source_name}: {exc}"
+        logger.exception("Falha na coleta de %s", source_name)
+        return None, msg
 
 
 def _normalize_hostname(raw: str) -> str:
@@ -67,6 +91,21 @@ def _sanitize_email_list(emails: list[str] | None) -> list[str]:
             if item and "@" in item and "." in item.split("@")[-1] and item not in seen:
                 seen.add(item)
                 cleaned.append(item)
+    return cleaned
+
+
+def _sanitize_whatsapp_list(raw_phones: list[str] | None) -> list[str]:
+    """Limpa, valida quantidade mínima de dígitos e remove duplicatas da lista de WhatsApps."""
+    if not raw_phones:
+        return []
+    cleaned: list[str] = []
+    seen_digits: set[str] = set()
+    for phone in raw_phones:
+        val = str(phone or "").strip()
+        digits = "".join(ch for ch in val if ch.isdigit())
+        if len(digits) >= 10 and digits not in seen_digits:
+            seen_digits.add(digits)
+            cleaned.append(val)
     return cleaned
 
 
@@ -431,8 +470,11 @@ async def create_client_account(
     data = payload.model_dump()
     target_mapping_id = data.pop("client_mapping_id", None)
     data["emails"] = _sanitize_email_list(data.get("emails"))
+    data["whatsapp_numbers"] = _sanitize_whatsapp_list(data.get("whatsapp_numbers"))
     data["holder_name"] = data["holder_name"].strip()
     data["registry_class"] = data["registry_class"].strip()
+    if data.get("registry_type") is not None:
+        data["registry_type"] = data["registry_type"].strip() or None
 
     account = ClientAccount(**data, created_by=admin["sub"])
     db.add(account)
@@ -471,10 +513,14 @@ async def update_client_account(
 
     if "emails" in updates and updates["emails"] is not None:
         updates["emails"] = _sanitize_email_list(updates["emails"])
+    if "whatsapp_numbers" in updates and updates["whatsapp_numbers"] is not None:
+        updates["whatsapp_numbers"] = _sanitize_whatsapp_list(updates["whatsapp_numbers"])
     if "holder_name" in updates and updates["holder_name"]:
         updates["holder_name"] = updates["holder_name"].strip()
     if "registry_class" in updates and updates["registry_class"]:
         updates["registry_class"] = updates["registry_class"].strip()
+    if "registry_type" in updates and updates["registry_type"] is not None:
+        updates["registry_type"] = updates["registry_type"].strip() or None
 
     for key, val in updates.items():
         setattr(account, key, val)
@@ -724,14 +770,32 @@ async def collect_audit_preview(
     bd = BitdefenderService()
     zbx = ZabbixService()
 
-    glpi_data, bd_data, zbx_data = await asyncio.gather(
-        glpi.collect_client_audit(client_map.glpi_entity_id, month),
-        bd.collect_security_audit(client_map.bitdefender_company_id, month),
-        zbx.collect_backup_audit(client_map.zabbix_host_slug, month),
+    (glpi_raw, glpi_err), (bd_data, bd_err), (zbx_data, zbx_err) = await asyncio.gather(
+        _collect_source_safely("GLPI", glpi.collect_client_audit(client_map.glpi_entity_id, month)),
+        _collect_source_safely(
+            "Bitdefender", bd.collect_security_audit(client_map.bitdefender_company_id, month)
+        ),
+        _collect_source_safely(
+            "Zabbix", zbx.collect_backup_audit(client_map.zabbix_host_slug, month)
+        ),
+    )
+
+    collection_warnings = [err for err in (glpi_err, bd_err, zbx_err) if err]
+
+    glpi_data: dict[str, Any] = (
+        dict(glpi_raw)
+        if isinstance(glpi_raw, dict)
+        else {
+            "total_opened": 0,
+            "total_resolved": 0,
+            "sla_percent": 0.0,
+            "inventory": {"machines": []},
+            "error": glpi_err,
+        }
     )
 
     provimento = glpi_data.pop("provimento_cnj", None)
-    plantao_obito = glpi_data.pop("plantao_obito", [])
+    plantao_obito = glpi_data.pop("plantao_obito", []) or []
 
     normalized_backup = None
     if zbx_data and isinstance(zbx_data, dict):
@@ -744,7 +808,16 @@ async def collect_audit_preview(
                 "analyst_note",
                 "Rotinas de cópia de segurança auditadas via telemetria Zabbix / Backblaze B2.",
             ),
-            "error": zbx_data.get("error"),
+            "error": zbx_data.get("error") or zbx_err,
+        }
+    elif zbx_err and client_map.zabbix_host_slug:
+        normalized_backup = {
+            "host_slug": client_map.zabbix_host_slug,
+            "overall_sla_percent": 0.0,
+            "active_channels": [],
+            "disk_usage": [],
+            "analyst_note": "Falha temporária na coleta de backups.",
+            "error": zbx_err,
         }
 
     normalized_bd = None
@@ -763,7 +836,24 @@ async def collect_audit_preview(
             "product_name": bd_data.get("product_name", "GravityZone"),
             "endpoints": bd_data.get("endpoints") or [],
             "threat_events": bd_data.get("threat_events") or [],
-            "error": bd_data.get("error"),
+            "error": bd_data.get("error") or bd_err,
+        }
+    elif bd_err and client_map.bitdefender_company_id:
+        normalized_bd = {
+            "total_endpoints": 0,
+            "managed_endpoints": 0,
+            "clean_endpoints": 0,
+            "endpoints_with_issues": 0,
+            "quarantine_items": 0,
+            "total_blocked_events": 0,
+            "security_health_percent": 0.0,
+            "total_seats": 0,
+            "used_seats": 0,
+            "expiration_date": "Indisponível",
+            "product_name": "GravityZone",
+            "endpoints": [],
+            "threat_events": [],
+            "error": bd_err,
         }
 
     glpi_machines = (glpi_data.get("inventory") or {}).get("machines") or []
@@ -783,8 +873,8 @@ async def collect_audit_preview(
         "show_bitdefender": bool(normalized_bd),
         "show_backups": bool(normalized_backup),
         "executive_summary": (
-            f"Durante a competência {month}, a equipe de engenharia executou o acompanhamento "
-            f"proativo da infraestrutura, rotinas de continuidade e controles de segurança de {client_map.display_name}."
+            f"Durante o mês {month}, acompanhamos de perto a infraestrutura, "
+            f"as rotinas de backup e a proteção dos equipamentos de {client_map.display_name}."
         ),
         "glpi_summary": glpi_data,
         "provimento_cnj": provimento,
@@ -792,6 +882,7 @@ async def collect_audit_preview(
         "bitdefender_summary": normalized_bd,
         "backup_summary": normalized_backup,
         "unified_assets": unified_assets,
+        "collection_warnings": collection_warnings,
     }
 
 

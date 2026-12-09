@@ -83,13 +83,15 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           }
         },
       });
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: savedTheme === "light" || savedTheme === "cloud" ? "outline" : "filled_black",
-        size: "large",
-        shape: "rectangular",
-        width: containerWidth,
-        text: "signin_with",
-      });
+        window.google.accounts.id.renderButton(googleBtnRef.current, {
+      theme: ["light", "minimalism", "claymorphism", "brutalism"].includes(savedTheme)
+        ? "outline"
+        : "filled_black",
+      size: "large",
+      shape: "rectangular",
+      width: containerWidth,
+      text: "signin_with",
+    });
     };
 
     const timer = setInterval(() => {

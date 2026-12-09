@@ -4,62 +4,46 @@ import type { AppTheme } from "../types/audit";
 
 const THEME_PALETTES: Record<
   AppTheme,
-  { base: [number, number, number]; glow: [number, number, number]; line: [number, number, number] }
+  {
+    base: [number, number, number];
+    glow: [number, number, number];
+    line: [number, number, number];
+  }
 > = {
   softlan: {
-    base: [0.024, 0.035, 0.058],
-    glow: [0.08, 0.12, 0.21],
-    line: [1.0, 0.353, 0.122],
+    base: [0.055, 0.067, 0.094],
+    glow: [0.918, 0.345, 0.047],
+    line: [0.984, 0.573, 0.235],
   },
-  "midnight-emerald": {
-    base: [0.027, 0.114, 0.086],
-    glow: [0.09, 0.302, 0.22],
-    line: [0.369, 0.745, 0.592],
+  "liquid-glass": {
+    base: [0.045, 0.048, 0.055],
+    glow: [0.84, 0.86, 0.90],
+    line: [0.94, 0.95, 0.98],
   },
-  "sunset-coral": {
-    base: [0.208, 0.063, 0.086],
-    glow: [0.42, 0.11, 0.14],
-    line: [1.0, 0.502, 0.416],
+  claymorphism: {
+    base: [0.925, 0.933, 1.0],
+    glow: [0.357, 0.298, 0.902],
+    line: [0.545, 0.502, 0.976],
   },
-  amethyst: {
-    base: [0.141, 0.063, 0.239],
-    glow: [0.294, 0.118, 0.478],
-    line: [0.647, 0.427, 0.886],
+  brutalism: {
+    base: [1.0, 0.992, 0.961],
+    glow: [1.0, 0.824, 0.247],
+    line: [0.08, 0.08, 0.08],
   },
-  "royal-sapphire": {
-    base: [0.035, 0.09, 0.278],
-    glow: [0.06, 0.19, 0.48],
-    line: [0.49, 0.698, 1.0],
-  },
-  dracula: {
-    base: [0.11, 0.115, 0.16],
-    glow: [0.22, 0.18, 0.34],
-    line: [1.0, 0.475, 0.776],
-  },
-  glass: {
-    base: [0.04, 0.075, 0.14],
-    glow: [0.1, 0.22, 0.36],
-    line: [0.22, 0.74, 0.97],
-  },
-  dark: {
-    base: [0.035, 0.035, 0.04],
-    glow: [0.11, 0.11, 0.13],
-    line: [0.97, 0.45, 0.09],
+  minimalism: {
+    base: [0.973, 0.965, 0.949],
+    glow: [0.486, 0.290, 0.176],
+    line: [0.65, 0.60, 0.54],
   },
   light: {
-    base: [0.94, 0.96, 0.98],
-    glow: [0.86, 0.9, 0.95],
-    line: [0.92, 0.34, 0.05],
+    base: [0.957, 0.965, 0.980],
+    glow: [0.145, 0.388, 0.922],
+    line: [0.580, 0.639, 0.722],
   },
-  cloud: {
-    base: [0.88, 0.95, 0.99],
-    glow: [0.76, 0.89, 0.98],
-    line: [0.01, 0.52, 0.78],
-  },
-  cyberpunk: {
-    base: [0.032, 0.014, 0.085],
-    glow: [0.16, 0.045, 0.29],
-    line: [0.99, 0.93, 0.04],
+  dark: {
+    base: [0.043, 0.051, 0.071],
+    glow: [0.388, 0.400, 0.945],
+    line: [0.506, 0.549, 0.973],
   },
 };
 

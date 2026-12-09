@@ -23,15 +23,16 @@ class UserAccountOut(BaseModel):
     class Config:
         from_attributes = True
 
-
 class ClientAccountCreate(BaseModel):
-    registry_class: str = Field("Serventia Extrajudicial", min_length=2, max_length=150)
+    registry_class: str = Field("Classe 1", min_length=2, max_length=150)
+    registry_type: str | None = Field(None, max_length=180)
     holder_name: str = Field(..., min_length=2, max_length=255)
     legal_name: str | None = None
     document_number: str | None = None
     cns_code: str | None = None
     address: str | None = None
     emails: list[str] = Field(default_factory=list)
+    whatsapp_numbers: list[str] = Field(default_factory=list)
     glpi_entity_id: int | None = None
     source_ticket_id: int | None = None
     client_mapping_id: int | None = None
@@ -39,12 +40,14 @@ class ClientAccountCreate(BaseModel):
 
 class ClientAccountUpdate(BaseModel):
     registry_class: str | None = None
+    registry_type: str | None = Field(None, max_length=180)
     holder_name: str | None = None
     legal_name: str | None = None
     document_number: str | None = None
     cns_code: str | None = None
     address: str | None = None
     emails: list[str] | None = None
+    whatsapp_numbers: list[str] | None = None
     glpi_entity_id: int | None = None
     source_ticket_id: int | None = None
     client_mapping_id: int | None = None
@@ -53,12 +56,14 @@ class ClientAccountUpdate(BaseModel):
 class ClientAccountOut(BaseModel):
     id: int
     registry_class: str
+    registry_type: str | None = None
     holder_name: str
     legal_name: str | None = None
     document_number: str | None = None
     cns_code: str | None = None
     address: str | None = None
     emails: list[str] = Field(default_factory=list)
+    whatsapp_numbers: list[str] = Field(default_factory=list)
     glpi_entity_id: int | None = None
     source_ticket_id: int | None = None
     created_by: str | None = None
@@ -66,7 +71,6 @@ class ClientAccountOut(BaseModel):
 
     class Config:
         from_attributes = True
-
 
 class ClientMappingCreate(BaseModel):
     glpi_entity_id: int

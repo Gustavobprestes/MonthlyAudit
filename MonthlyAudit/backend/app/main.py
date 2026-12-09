@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, text
 
 from app.api.digisac_routes import digisac_router
+from app.api.justica_aberta_routes import justica_aberta_router
 from app.api.routes import router
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, init_db
@@ -26,6 +27,11 @@ async def _ensure_gmail_columns() -> None:
         await db.execute(
             text(
                 "ALTER TABLE client_accounts ADD COLUMN IF NOT EXISTS whatsapp_numbers JSONB NOT NULL DEFAULT '[]'::jsonb;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE client_accounts ADD COLUMN IF NOT EXISTS registry_type VARCHAR(180);"
             )
         )
         await db.execute(
@@ -139,6 +145,7 @@ app.add_middleware(
 
 app.include_router(router)
 app.include_router(digisac_router, prefix="/api/v1")
+app.include_router(justica_aberta_router, prefix="/api/v1")
 
 
 @app.get("/api/health")

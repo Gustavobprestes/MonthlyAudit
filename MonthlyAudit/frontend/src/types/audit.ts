@@ -2,16 +2,12 @@ export type UserRole = "admin" | "user";
 
 export type AppTheme =
   | "softlan"
-  | "midnight-emerald"
-  | "sunset-coral"
-  | "amethyst"
-  | "royal-sapphire"
-  | "dracula"
-  | "glass"
-  | "dark"
+  | "liquid-glass"
+  | "claymorphism"
+  | "brutalism"
+  | "minimalism"
   | "light"
-  | "cloud"
-  | "cyberpunk";
+  | "dark";
 
 export type DashboardTabKey =
   | "home"
@@ -90,6 +86,7 @@ export interface DigisacStatus {
 export interface ClientAccount {
   id: number;
   registry_class: string | null;
+  registry_type?: string | null;
   holder_name: string;
   legal_name: string | null;
   cns_code: string | null;
@@ -109,6 +106,7 @@ export interface GlpiHolderExtraction {
   ticket_title: string;
   raw_description: string;
   registry_class: string | null;
+  registry_type?: string | null;
   holder_name: string | null;
   legal_name: string | null;
   cns_code: string | null;
@@ -116,6 +114,54 @@ export interface GlpiHolderExtraction {
   address: string | null;
   emails: string[];
   phones?: string[];
+}
+
+export interface JusticaAbertaSearchItem {
+  cns: string;
+  cns_formatted: string;
+  denominacao_fantasia: string;
+  denominacao_padrao: string;
+  registry_type: string;
+  holder_name: string | null;
+  holder_role: string | null;
+  cidade: string;
+  uf: string;
+  status: string;
+}
+
+export interface JusticaAbertaSearchResponse {
+  total: number;
+  items: JusticaAbertaSearchItem[];
+}
+
+export interface JusticaAbertaRevenuePeriod {
+  periodo: string;
+  arrecadacao: number;
+  atos_praticados: number | null;
+}
+
+export interface JusticaAbertaDetail {
+  cns: string;
+  cns_code: string;
+  registry_class: string | null;
+  registry_type: string;
+  raw_attributions: string | null;
+  holder_name: string | null;
+  holder_role: string | null;
+  substitutes: string | null;
+  legal_name: string | null;
+  address: string | null;
+  cidade: string | null;
+  uf: string | null;
+  status: string;
+  emails: string[];
+  phones: string[];
+  phone_is_mobile: boolean;
+  semestral_average: number | null;
+  reference_year: number | null;
+  calculation_note: string | null;
+  borderline_warning: string | null;
+  revenue_periods: JusticaAbertaRevenuePeriod[];
 }
 
 export interface ClientMapping {

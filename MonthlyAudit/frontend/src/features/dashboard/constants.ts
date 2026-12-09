@@ -4,39 +4,50 @@ export const THEMES: {
   value: AppTheme;
   label: string;
   sublabel: string;
-  swatches?: string[];
+  swatches: [string, string, string]; // [60% Fundo, 30% Apoio, 10% Acento]
 }[] = [
-  { value: "softlan", label: "Softlan Obsidian", sublabel: "Padrão Escuro & Laranja" },
   {
-    value: "midnight-emerald",
-    label: "Midnight Emerald",
-    sublabel: "Verde Esmeralda Profundo",
-    swatches: ["#071D16", "#0E3B2E", "#174D38", "#2E7D5B", "#5EBE97", "#D6F7E8"],
+    value: "softlan",
+    label: "Softlan",
+    sublabel: "Escuro Corporativo & Laranja",
+    swatches: ["#0E1117", "#171D28", "#EA580C"],
   },
   {
-    value: "sunset-coral",
-    label: "Sunset Coral",
-    sublabel: "Coral Quente & Carmim",
-    swatches: ["#351016", "#A52E36", "#E25454", "#FF806A", "#FFB29D", "#FFE5DE"],
+    value: "liquid-glass",
+    label: "Liquid Glass",
+    sublabel: "Vidro Líquido Incolor & Ótico",
+    swatches: ["#0B0C0F", "#9CA3AF", "#FFFFFF"],
   },
   {
-    value: "amethyst",
-    label: "Amethyst",
-    sublabel: "Ametista & Violeta Moderno",
-    swatches: ["#24103D", "#4B1E7A", "#7038A5", "#A56DE2", "#D6B6F5", "#F3E8FF"],
+    value: "claymorphism",
+    label: "Claymorphism",
+    sublabel: "Pastéis 3D Táteis & Color Grading",
+    swatches: ["#ECE8F4", "#E3EFEA", "#D65A47"],
   },
   {
-    value: "royal-sapphire",
-    label: "Royal Sapphire",
-    sublabel: "Safira Real Premium",
-    swatches: ["#091747", "#0D2C8E", "#1746A2", "#3B82F6", "#7DB2FF", "#E6F0FF"],
+    value: "brutalism",
+    label: "Neo-Brutalism",
+    sublabel: "Creme, Lavanda & Coral Rígido",
+    swatches: ["#FAF0CA", "#DDD6FE", "#FF5E5B"],
   },
-  { value: "dracula", label: "Dracula", sublabel: "Roxo & Rosa Vampiro" },
-  { value: "glass", label: "Liquid Glass", sublabel: "Transparência Cristalina" },
-  { value: "dark", label: "Dark Carbon", sublabel: "Grafite Minimalista" },
-  { value: "light", label: "Executive Light", sublabel: "Claro Corporativo" },
-  { value: "cloud", label: "Sky Cloud", sublabel: "Azul Céu Suave" },
-  { value: "cyberpunk", label: "Cyberpunk 2077", sublabel: "Neon Amarelo & Ciano" },
+  {
+    value: "minimalism",
+    label: "Minimalism",
+    sublabel: "Linho Quente, Algodão & Cedro",
+    swatches: ["#F3EDE2", "#E8DFD1", "#7A4B31"],
+  },
+  {
+    value: "light",
+    label: "Light",
+    sublabel: "Marfim Suave & Leitura Confortável",
+    swatches: ["#EFECE6", "#FAF8F4", "#2454B5"],
+  },
+  {
+    value: "dark",
+    label: "Dark",
+    sublabel: "Grafite Linear & Índigo Preciso",
+    swatches: ["#0D0F14", "#161922", "#5E6AD2"],
+  },
 ];
 
 export function normalizeSearch(text: string): string {
