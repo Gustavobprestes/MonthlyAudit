@@ -314,7 +314,7 @@ export function DashboardHeader({
                   backgroundColor: "var(--bg-surface-strong)",
                   borderColor: "var(--border-subtle)",
                 }}
-                className="absolute right-0 mt-2 w-64 sm:w-72 rounded-2xl border shadow-2xl p-2 z-50 flex flex-col gap-1.5"
+                className="absolute right-0 mt-2 w-64 sm:w-72 rounded-2xl border shadow-2xl p-2 z-50 flex flex-col gap-1"
               >
                 <div className="px-2.5 pt-1 text-[10px] font-mono uppercase tracking-widest theme-text-muted">
                   Tema visual
