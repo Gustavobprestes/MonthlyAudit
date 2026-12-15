@@ -12,6 +12,7 @@ import {
   Plus,
   Send,
   Settings2,
+  Smartphone,
   Trash2,
   UserCheck,
   X,
@@ -22,17 +23,21 @@ import {
   DayOfMonthPicker,
   TimeSlotPicker,
 } from "../../../components/ScheduleDateTimePicker";
+import { WhatsAppIcon } from "../../../components/SoftlanSystemIcons";
 import type { ToastTone } from "../../../components/ToastStack";
 import { apiFetch } from "../../../lib/api";
 import { pageTransitionVariants } from "../../../lib/motion";
 import type {
   ClientAccount,
   ClientMapping,
+  DigisacStatus,
+  DispatchChannel,
   GmailStatus,
   HistoryRecord,
   PdfLetterhead,
   ReportTemplate,
   ScheduledEmailJob,
+  WhatsappMessageTemplate,
 } from "../../../types/audit";
 
 interface SchedulesTabProps {
@@ -40,13 +45,17 @@ interface SchedulesTabProps {
   clientAccounts: ClientAccount[];
   templates: ReportTemplate[];
   letterheads: PdfLetterhead[];
+  whatsappTemplates?: WhatsappMessageTemplate[];
   gmail: GmailStatus | null;
+  digisacStatus?: DigisacStatus | null;
   preselectedClientId?: string | null;
   onClearPreselectedClient?: () => void;
   onOpenGmailSettings: () => void;
   onNotify: (msg: string, tone?: ToastTone) => void;
   onBusyChange?: (busy: boolean) => void;
 }
+
+type GmailStatusWithWarning = GmailStatus & { status_warning?: string | null };
 
 const DEFAULT_SUBJECT = "Relatório Mensal de Auditoria TI — {cliente} ({mes})";
 const DEFAULT_BODY =
@@ -57,7 +66,9 @@ export function SchedulesTab({
   clientAccounts,
   templates,
   letterheads,
+  whatsappTemplates = [],
   gmail,
+  digisacStatus = null,
   preselectedClientId,
   onClearPreselectedClient,
   onOpenGmailSettings,
@@ -73,12 +84,20 @@ export function SchedulesTab({
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [clientId, setClientId] = useState<string>("");
+  const [dispatchChannel, setDispatchChannel] = useState<DispatchChannel>("email");
   const [templateId, setTemplateId] = useState<string>("");
   const [letterheadId, setLetterheadId] = useState<string>("");
+
+  // E-mail
   const [recipients, setRecipients] = useState("");
   const [ccRecipients, setCcRecipients] = useState("");
   const [subject, setSubject] = useState(DEFAULT_SUBJECT);
   const [body, setBody] = useState(DEFAULT_BODY);
+
+  // WhatsApp
+  const [whatsappRecipients, setWhatsappRecipients] = useState("");
+  const [whatsappTemplateId, setWhatsappTemplateId] = useState<string>("");
+
   const [dayOfMonth, setDayOfMonth] = useState("1");
   const [sendTime, setSendTime] = useState("08:00");
   const [monthOffset, setMonthOffset] = useState<"-1" | "0">("-1");
@@ -89,6 +108,8 @@ export function SchedulesTab({
 
   const [deleteTarget, setDeleteTarget] = useState<ScheduledEmailJob | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const gmailWarning = (gmail as GmailStatusWithWarning | null)?.status_warning || null;
 
   const resolveHolderByClientId = (cId: number | string): ClientAccount | null => {
     const numericId = Number(cId);
@@ -130,24 +151,24 @@ export function SchedulesTab({
   const resetForm = () => {
     setEditingId(null);
     setClientId("");
+    setDispatchChannel("email");
     setTemplateId("");
     setLetterheadId("");
     setRecipients("");
     setCcRecipients("");
     setSubject(DEFAULT_SUBJECT);
     setBody(DEFAULT_BODY);
+    setWhatsappRecipients("");
+    setWhatsappTemplateId("");
     setDayOfMonth("1");
     setSendTime("08:00");
     setMonthOffset("-1");
     setIncludeSignatureCard(true);
   };
 
+  // Não preenche contatos do titular automaticamente para evitar envios acidentais em testes
   const applyClientSelection = (newClientId: string) => {
     setClientId(newClientId);
-    const holder = resolveHolderByClientId(newClientId);
-    if (holder && holder.emails.length > 0) {
-      setRecipients(holder.emails.join(", "));
-    }
   };
 
   useEffect(() => {
@@ -168,15 +189,9 @@ export function SchedulesTab({
     }
   };
 
+  // Mantém os campos de destinatários livres; o titular só é preenchido por clique explícito
   const handleSelectHistory = (histId: string) => {
     setSelectedHistoryId(histId);
-    const rec = historyList.find((h) => String(h.id) === histId);
-    if (rec) {
-      const holder = resolveHolderByClientId(rec.client_mapping_id);
-      if (holder && holder.emails.length > 0) {
-        setRecipients(holder.emails.join(", "));
-      }
-    }
   };
 
   const activeHolder = useMemo(() => {
@@ -191,12 +206,19 @@ export function SchedulesTab({
     setMode("schedule");
     setEditingId(job.id);
     setClientId(String(job.client_mapping_id));
+    setDispatchChannel((job.dispatch_channel as DispatchChannel) || "email");
     setTemplateId(job.template_id ? String(job.template_id) : "");
     setLetterheadId(job.letterhead_id ? String(job.letterhead_id) : "");
-    setRecipients(job.recipients);
+    setRecipients(
+      Array.isArray(job.recipients) ? job.recipients.join(", ") : String(job.recipients || "")
+    );
     setCcRecipients(job.cc_recipients || "");
-    setSubject(job.subject);
-    setBody(job.body);
+    setSubject(job.subject || job.subject_template || DEFAULT_SUBJECT);
+    setBody(job.body || job.body_template || DEFAULT_BODY);
+    setWhatsappRecipients(
+      Array.isArray(job.whatsapp_recipients) ? job.whatsapp_recipients.join(", ") : ""
+    );
+    setWhatsappTemplateId(job.whatsapp_template_id ? String(job.whatsapp_template_id) : "");
     setDayOfMonth(String(job.day_of_month));
     setSendTime(
       `${String(job.send_hour).padStart(2, "0")}:${String(job.send_minute).padStart(2, "0")}`
@@ -206,10 +228,37 @@ export function SchedulesTab({
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const parseEmailList = (raw: string): string[] =>
+    raw
+      .split(/[,;\n]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.includes("@"));
+
+  const parsePhoneList = (raw: string): string[] =>
+    raw
+      .split(/[,;\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.replace(/\D/g, "").length >= 10);
+
   const handleSubmitSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientId || !recipients.trim()) {
-      onNotify("Selecione o cliente e informe ao menos um e-mail destinatário.", "warning");
+    const emailList = parseEmailList(recipients);
+    const ccList = parseEmailList(ccRecipients);
+    const phoneList = parsePhoneList(whatsappRecipients);
+
+    if (!clientId) {
+      onNotify("Selecione o cliente / serventia.", "warning");
+      return;
+    }
+    if ((dispatchChannel === "email" || dispatchChannel === "both") && emailList.length === 0) {
+      onNotify("Informe ao menos um e-mail destinatário válido.", "warning");
+      return;
+    }
+    if (
+      (dispatchChannel === "whatsapp" || dispatchChannel === "both") &&
+      phoneList.length === 0
+    ) {
+      onNotify("Informe ao menos um número de WhatsApp válido (com DDD).", "warning");
       return;
     }
 
@@ -218,16 +267,19 @@ export function SchedulesTab({
       client_mapping_id: Number(clientId),
       template_id: templateId ? Number(templateId) : null,
       letterhead_id: letterheadId ? Number(letterheadId) : null,
-      recipients: recipients.trim(),
-      cc_recipients: ccRecipients.trim() || null,
+      dispatch_channel: dispatchChannel,
+      recipients: emailList.join(", "),
+      cc_recipients: ccList.length > 0 ? ccList.join(", ") : null,
       subject: subject.trim(),
       body: body.trim(),
+      whatsapp_recipients: phoneList,
+      whatsapp_template_id: whatsappTemplateId ? Number(whatsappTemplateId) : null,
       day_of_month: Math.min(28, Math.max(1, Number(dayOfMonth) || 1)),
       send_hour: Math.min(23, Math.max(0, Number(hStr) || 8)),
       send_minute: Math.min(59, Math.max(0, Number(mStr) || 0)),
       month_offset: Number(monthOffset) as -1 | 0,
-      is_active: true,
       include_signature_card: includeSignatureCard,
+      is_active: true,
     };
 
     setSaving(true);
@@ -258,10 +310,12 @@ export function SchedulesTab({
   const handleSendFromHistory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gmail?.connected) {
-      onNotify("Conecte sua conta Gmail na aba Admin & Conta antes de enviar.", "warning");
+      onNotify("Conecte sua conta Gmail na aba Admin antes de enviar.", "warning");
       return;
     }
-    if (!selectedHistoryId || !recipients.trim()) {
+    const emailList = parseEmailList(recipients);
+    const ccList = parseEmailList(ccRecipients);
+    if (!selectedHistoryId || emailList.length === 0) {
       onNotify(
         "Selecione um relatório do histórico e informe ao menos um destinatário.",
         "warning"
@@ -272,13 +326,13 @@ export function SchedulesTab({
     setSendingHistory(true);
     onBusyChange?.(true);
     try {
-      const res = await apiFetch<{ ok: boolean; recipients: string[] }>(
+      const res = await apiFetch<{ ok?: boolean; recipients: string[] }>(
         `/api/v1/audit/history/${selectedHistoryId}/send-email`,
         {
           method: "POST",
           body: JSON.stringify({
-            recipients: recipients.trim(),
-            cc_recipients: ccRecipients.trim() || null,
+            recipients: emailList,
+            cc_recipients: ccList.length > 0 ? ccList : null,
             subject: subject.trim(),
             body: body.trim(),
             include_signature_card: includeSignatureCard,
@@ -301,15 +355,26 @@ export function SchedulesTab({
   };
 
   const handleScheduleFromHistory = async () => {
-    if (!selectedHistoryId || !recipients.trim()) {
-      onNotify(
-        "Selecione um relatório do histórico e informe ao menos um destinatário.",
-        "warning"
-      );
+    const emailList = parseEmailList(recipients);
+    const ccList = parseEmailList(ccRecipients);
+    const phoneList = parsePhoneList(whatsappRecipients);
+    if (!selectedHistoryId) {
+      onNotify("Selecione um relatório do histórico.", "warning");
+      return;
+    }
+    if (emailList.length === 0 && phoneList.length === 0) {
+      onNotify("Informe ao menos um e-mail ou número de WhatsApp.", "warning");
       return;
     }
     const record = historyList.find((h) => String(h.id) === selectedHistoryId);
     if (!record) return;
+
+    const channel: DispatchChannel =
+      emailList.length > 0 && phoneList.length > 0
+        ? "both"
+        : phoneList.length > 0
+          ? "whatsapp"
+          : "email";
 
     const [hStr, mStr] = sendTime.split(":");
     setSaving(true);
@@ -321,16 +386,19 @@ export function SchedulesTab({
           template_id: null,
           letterhead_id: letterheadId ? Number(letterheadId) : null,
           history_report_id: record.id,
-          recipients: recipients.trim(),
-          cc_recipients: ccRecipients.trim() || null,
+          dispatch_channel: channel,
+          recipients: emailList.join(", "),
+          cc_recipients: ccList.length > 0 ? ccList.join(", ") : null,
           subject: subject.trim(),
           body: body.trim(),
+          whatsapp_recipients: phoneList,
+          whatsapp_template_id: whatsappTemplateId ? Number(whatsappTemplateId) : null,
           day_of_month: Math.min(28, Math.max(1, Number(dayOfMonth) || 1)),
           send_hour: Math.min(23, Math.max(0, Number(hStr) || 8)),
           send_minute: Math.min(59, Math.max(0, Number(mStr) || 0)),
           month_offset: 0,
-          is_active: true,
           include_signature_card: includeSignatureCard,
+          is_active: true,
         }),
       });
       setJobs((prev) => [created, ...prev]);
@@ -343,6 +411,7 @@ export function SchedulesTab({
       );
       setSelectedHistoryId("");
       setRecipients("");
+      setWhatsappRecipients("");
       setCcRecipients("");
     } catch (err) {
       onNotify(
@@ -358,7 +427,9 @@ export function SchedulesTab({
     try {
       const updated = await apiFetch<ScheduledEmailJob>(`/api/v1/schedules/${job.id}`, {
         method: "PUT",
-        body: JSON.stringify({ is_active: !job.is_active }),
+        body: JSON.stringify({
+          is_active: !job.is_active,
+        }),
       });
       setJobs((prev) => prev.map((j) => (j.id === job.id ? updated : j)));
       onNotify(
@@ -387,25 +458,23 @@ export function SchedulesTab({
   };
 
   const handleRunNow = async (job: ScheduledEmailJob) => {
-    if (!gmail?.connected) {
-      onNotify("Conecte sua conta Gmail na aba Admin & Conta antes de disparar o envio.", "warning");
+    const ch = job.dispatch_channel || "email";
+    if ((ch === "email" || ch === "both") && !gmail?.connected) {
+      onNotify("Conecte sua conta Gmail na aba Admin antes de disparar o envio.", "warning");
+      return;
+    }
+    if ((ch === "whatsapp" || ch === "both") && !digisacStatus?.configured) {
+      onNotify("Configure o Token do Digisac na aba Admin antes de disparar o WhatsApp.", "warning");
       return;
     }
     setRunningId(job.id);
     onBusyChange?.(true);
     try {
-      const res = await apiFetch<{ ok: boolean; reference_month: string; recipients: string[] }>(
-        `/api/v1/schedules/${job.id}/run-now`,
-        { method: "POST" }
-      );
-      onNotify(
-        `Relatório (${res.reference_month}) enviado para ${res.recipients.join(", ")}!`,
-        "success"
-      );
-      await loadJobsAndHistory();
+      await apiFetch(`/api/v1/schedules/${job.id}/run-now`, { method: "POST" });
+      onNotify(`Disparo imediato iniciado para ${getClientName(job.client_mapping_id)}!`, "success");
+      window.setTimeout(() => loadJobsAndHistory(), 2500);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Falha ao disparar envio.", "error");
-      await loadJobsAndHistory();
     } finally {
       setRunningId(null);
       onBusyChange?.(false);
@@ -439,39 +508,44 @@ export function SchedulesTab({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-bold">
-                  Remetente Gmail ({gmail?.email || "..."})
+                  Canais Ativos: Gmail ({gmail?.email || "..."}) &amp; Digisac WhatsApp
                 </span>
                 {gmail?.connected ? (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[10px] font-bold uppercase">
-                    <CheckCircle2 className="w-3 h-3" /> Conectado
+                    <CheckCircle2 className="w-3 h-3" /> Gmail OK
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold uppercase">
-                    <AlertTriangle className="w-3 h-3" /> Desconectado
+                    <AlertTriangle className="w-3 h-3" /> Gmail Pendente
                   </span>
                 )}
-                {gmail?.has_signature_card && (
-                  <span className="px-2 py-0.5 rounded-full theme-pill text-[10px] font-mono theme-text-muted">
-                    Assinatura ativa
+                {digisacStatus?.configured ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[10px] font-bold uppercase">
+                    <CheckCircle2 className="w-3 h-3" /> Digisac OK
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold uppercase">
+                    <AlertTriangle className="w-3 h-3" /> Digisac Pendente
                   </span>
                 )}
               </div>
               <p className="text-xs theme-text-muted">
-                Ao selecionar um cliente abaixo, os e-mails cadastrados na aba Titulares &amp; Contas
-                são preenchidos automaticamente.
+                Informe destinatários livremente para testes ou use os atalhos do Titular vinculado
+                para preencher os contatos oficiais.
               </p>
+              {gmailWarning && (
+                <p className="text-xs text-amber-400 font-medium mt-1">{gmailWarning}</p>
+              )}
             </div>
           </div>
 
           <button
             type="button"
             onClick={onOpenGmailSettings}
-            className={`ui-btn ui-btn-sm ${
-              gmail?.connected ? "ui-btn-secondary" : "theme-accent-bg"
-            }`}
+            className="ui-btn ui-btn-sm ui-btn-secondary"
           >
             <Settings2 className="w-4 h-4" />
-            {gmail?.connected ? "Gerenciar Gmail & Assinatura" : "Conectar Gmail em Admin & Conta"}
+            Configurar Integrações em Admin
           </button>
         </section>
 
@@ -520,6 +594,33 @@ export function SchedulesTab({
             </div>
 
             <form onSubmit={handleSubmitSchedule} className="space-y-4">
+              {/* Seletor de Canal */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold">Canal de Disparo</label>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { id: "email", label: "Somente E-mail (Gmail)" },
+                      { id: "whatsapp", label: "Somente WhatsApp (Digisac)" },
+                      { id: "both", label: "E-mail + WhatsApp Simultâneo" },
+                    ] as { id: DispatchChannel; label: string }[]
+                  ).map((ch) => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => setDispatchChannel(ch.id)}
+                      className={`ui-btn ui-btn-sm ${
+                        dispatchChannel === ch.id ? "theme-accent-bg" : "ui-btn-secondary"
+                      }`}
+                    >
+                      {ch.id !== "email" && <WhatsAppIcon size={13} />}
+                      {ch.id !== "whatsapp" && <Mail className="w-3.5 h-3.5" />}
+                      {ch.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid md:grid-cols-12 gap-4">
                 <div className="md:col-span-3">
                   <label className="block text-xs font-semibold mb-1.5">
@@ -600,43 +701,95 @@ export function SchedulesTab({
                       {activeHolder.cns_code ? ` • CNS ${activeHolder.cns_code}` : ""}
                     </span>
                   </div>
-                  {activeHolder.emails.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setRecipients(activeHolder.emails.join(", "))}
-                      className="text-[11px] font-semibold theme-accent-text hover:underline cursor-pointer"
-                    >
-                      Preencher e-mails do titular ({activeHolder.emails.length})
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {activeHolder.emails.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setRecipients(activeHolder.emails.join(", "))}
+                        className="text-[11px] font-semibold theme-accent-text hover:underline cursor-pointer"
+                      >
+                        Preencher e-mails ({activeHolder.emails.length})
+                      </button>
+                    )}
+                    {activeHolder.whatsapp_numbers && activeHolder.whatsapp_numbers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWhatsappRecipients(activeHolder.whatsapp_numbers.join(", "))
+                        }
+                        className="text-[11px] font-semibold text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        Preencher WhatsApp ({activeHolder.whatsapp_numbers.length})
+                      </button>
+                    )}
+                    {(recipients.trim() || whatsappRecipients.trim()) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRecipients("");
+                          setWhatsappRecipients("");
+                        }}
+                        className="text-[11px] font-semibold text-rose-400 hover:underline cursor-pointer"
+                      >
+                        Limpar destinatários
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
               <div className="grid md:grid-cols-12 gap-4">
-                <div className="md:col-span-5">
-                  <label className="block text-xs font-semibold mb-1.5">
-                    Destinatários (Para) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={recipients}
-                    onChange={(e) => setRecipients(e.target.value)}
-                    placeholder="diretoria@cliente.com.br, ti@cliente.com.br"
-                    className="w-full ui-control"
-                  />
-                </div>
+                {(dispatchChannel === "email" || dispatchChannel === "both") && (
+                  <div className="md:col-span-4">
+                    <label className="block text-xs font-semibold mb-1.5">
+                      Destinatários E-mail (Para) *
+                    </label>
+                    <input
+                      type="text"
+                      value={recipients}
+                      onChange={(e) => setRecipients(e.target.value)}
+                      placeholder="diretoria@cliente.com.br, ti@cliente.com.br"
+                      className="w-full ui-control"
+                    />
+                  </div>
+                )}
 
-                <div className="md:col-span-3">
-                  <label className="block text-xs font-semibold mb-1.5">Cópia (Cc)</label>
-                  <input
-                    type="text"
-                    value={ccRecipients}
-                    onChange={(e) => setCcRecipients(e.target.value)}
-                    placeholder="opcional@softlanti.com.br"
-                    className="w-full ui-control"
-                  />
-                </div>
+                {(dispatchChannel === "whatsapp" || dispatchChannel === "both") && (
+                  <>
+                    <div className="md:col-span-4">
+                      <label className="block text-xs font-semibold mb-1.5 flex items-center gap-1.5">
+                        <Smartphone className="w-3.5 h-3.5 text-emerald-500" />
+                        Números WhatsApp (Digisac) *
+                      </label>
+                      <input
+                        type="text"
+                        value={whatsappRecipients}
+                        onChange={(e) => setWhatsappRecipients(e.target.value)}
+                        placeholder="(41) 99988-7766, (41) 98877-6655"
+                        className="w-full ui-control font-mono"
+                      />
+                    </div>
+
+                    <div className="md:col-span-4">
+                      <label className="block text-xs font-semibold mb-1.5">
+                        Modelo de Mensagem WhatsApp
+                      </label>
+                      <AnimatedSelect
+                        value={whatsappTemplateId}
+                        onChange={setWhatsappTemplateId}
+                        searchable={false}
+                        placeholder="Mensagem Padrão Principal"
+                        options={[
+                          { value: "", label: "Mensagem Padrão Principal" },
+                          ...whatsappTemplates.map((wt) => ({
+                            value: String(wt.id),
+                            label: wt.name,
+                          })),
+                        ]}
+                      />
+                    </div>
+                  </>
+                )}
 
                 <div className="md:col-span-2">
                   <label className="block text-xs font-semibold mb-1.5">Dia do Mês</label>
@@ -649,32 +802,32 @@ export function SchedulesTab({
                 </div>
               </div>
 
-              <div className="grid md:grid-cols-12 gap-4">
-                <div className="md:col-span-12">
-                  <label className="block text-xs font-semibold mb-1.5">
-                    Assunto (aceita variáveis {"{cliente}"} e {"{mes}"})
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    className="w-full ui-control"
-                  />
-                </div>
+              {(dispatchChannel === "email" || dispatchChannel === "both") && (
+                <div className="grid md:grid-cols-12 gap-4">
+                  <div className="md:col-span-12">
+                    <label className="block text-xs font-semibold mb-1.5">
+                      Assunto do E-mail (aceita variáveis {"{cliente}"} e {"{mes}"})
+                    </label>
+                    <input
+                      type="text"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      className="w-full ui-control"
+                    />
+                  </div>
 
-                <div className="md:col-span-12">
-                  <label className="block text-xs font-semibold mb-1.5">Corpo do E-mail</label>
-                  <textarea
-                    data-lenis-prevent
-                    rows={4}
-                    required
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
-                    className="w-full theme-input p-3.5 text-xs leading-relaxed"
-                  />
+                  <div className="md:col-span-12">
+                    <label className="block text-xs font-semibold mb-1.5">Corpo do E-mail</label>
+                    <textarea
+                      data-lenis-prevent
+                      rows={3}
+                      value={body}
+                      onChange={(e) => setBody(e.target.value)}
+                      className="w-full theme-input p-3.5 text-xs leading-relaxed"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <label className="inline-flex items-center gap-2.5 text-xs font-medium cursor-pointer select-none">
@@ -739,25 +892,49 @@ export function SchedulesTab({
                         {activeHolder.cns_code ? ` • CNS ${activeHolder.cns_code}` : ""}
                       </span>
                     </div>
-                    {activeHolder.emails.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setRecipients(activeHolder.emails.join(", "))}
-                        className="text-[11px] font-semibold theme-accent-text hover:underline cursor-pointer"
-                      >
-                        Preencher e-mails do titular ({activeHolder.emails.length})
-                      </button>
-                    )}
+                    <div className="flex flex-wrap gap-3">
+                      {activeHolder.emails.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setRecipients(activeHolder.emails.join(", "))}
+                          className="text-[11px] font-semibold theme-accent-text hover:underline cursor-pointer"
+                        >
+                          Preencher e-mails ({activeHolder.emails.length})
+                        </button>
+                      )}
+                      {activeHolder.whatsapp_numbers && activeHolder.whatsapp_numbers.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWhatsappRecipients(activeHolder.whatsapp_numbers.join(", "))
+                          }
+                          className="text-[11px] font-semibold text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          Preencher WhatsApp ({activeHolder.whatsapp_numbers.length})
+                        </button>
+                      )}
+                      {(recipients.trim() || whatsappRecipients.trim()) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecipients("");
+                            setWhatsappRecipients("");
+                          }}
+                          className="text-[11px] font-semibold text-rose-400 hover:underline cursor-pointer"
+                        >
+                          Limpar destinatários
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
 
-                <div className="md:col-span-5">
+                <div className="md:col-span-4">
                   <label className="block text-xs font-semibold mb-1.5">
-                    Destinatários (Para) *
+                    Destinatários E-mail (Para)
                   </label>
                   <input
                     type="text"
-                    required
                     value={recipients}
                     onChange={(e) => setRecipients(e.target.value)}
                     placeholder="diretoria@cliente.com.br, ti@cliente.com.br"
@@ -765,14 +942,16 @@ export function SchedulesTab({
                   />
                 </div>
 
-                <div className="md:col-span-3">
-                  <label className="block text-xs font-semibold mb-1.5">Cópia (Cc)</label>
+                <div className="md:col-span-4">
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Destinatários WhatsApp (Agendamento)
+                  </label>
                   <input
                     type="text"
-                    value={ccRecipients}
-                    onChange={(e) => setCcRecipients(e.target.value)}
-                    placeholder="opcional@softlanti.com.br"
-                    className="w-full ui-control"
+                    value={whatsappRecipients}
+                    onChange={(e) => setWhatsappRecipients(e.target.value)}
+                    placeholder="(41) 99988-7766"
+                    className="w-full ui-control font-mono"
                   />
                 </div>
 
@@ -792,7 +971,6 @@ export function SchedulesTab({
                   </label>
                   <input
                     type="text"
-                    required
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     className="w-full ui-control"
@@ -803,8 +981,7 @@ export function SchedulesTab({
                   <label className="block text-xs font-semibold mb-1.5">Corpo do E-mail</label>
                   <textarea
                     data-lenis-prevent
-                    rows={4}
-                    required
+                    rows={3}
                     value={body}
                     onChange={(e) => setBody(e.target.value)}
                     className="w-full theme-input p-3.5 text-xs leading-relaxed"
@@ -828,7 +1005,7 @@ export function SchedulesTab({
                   </span>
                 </label>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-end gap-2.5">
                   <button
                     type="button"
                     disabled={saving || sendingHistory}
@@ -845,7 +1022,7 @@ export function SchedulesTab({
                     className="ui-btn theme-accent-bg"
                   >
                     <Send className="w-4 h-4" />
-                    {sendingHistory ? "Enviando PDF..." : "Enviar Agora"}
+                    {sendingHistory ? "Enviando PDF..." : "Enviar E-mail Agora"}
                   </button>
                 </div>
               </div>
@@ -873,6 +1050,16 @@ export function SchedulesTab({
             <div className="space-y-3">
               {jobs.map((job) => {
                 const lhName = getLetterheadName(job.letterhead_id);
+                const ch = job.dispatch_channel || "email";
+                const recEmailStr = Array.isArray(job.recipients)
+                  ? job.recipients.join(", ")
+                  : String(job.recipients || "");
+                const recWaStr = Array.isArray(job.whatsapp_recipients)
+                  ? job.whatsapp_recipients.join(", ")
+                  : "";
+                const lastStatus = job.last_run_status || job.last_status || "";
+                const lastErr = job.last_run_error || job.last_error || "";
+
                 return (
                   <div
                     key={job.id}
@@ -892,9 +1079,21 @@ export function SchedulesTab({
                         >
                           {job.is_active ? "Ativo" : "Pausado"}
                         </span>
+
+                        {(ch === "email" || ch === "both") && (
+                          <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 text-[10px] font-bold uppercase">
+                            E-mail
+                          </span>
+                        )}
+                        {(ch === "whatsapp" || ch === "both") && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold uppercase">
+                            WhatsApp
+                          </span>
+                        )}
+
                         {job.history_report_id && (
                           <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-400 text-[10px] font-bold uppercase">
-                            PDF do Histórico (Único)
+                            PDF do Histórico
                           </span>
                         )}
                         {lhName && (
@@ -902,19 +1101,18 @@ export function SchedulesTab({
                             Timbrado: {lhName}
                           </span>
                         )}
-                        {job.last_status === "sent" && (
+                        {lastStatus.startsWith("success") || lastStatus === "sent" ? (
                           <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400 text-[10px] font-bold uppercase">
                             Último envio OK
                           </span>
-                        )}
-                        {job.last_status === "error" && (
+                        ) : lastStatus === "error" ? (
                           <span
-                            title={job.last_error || "Erro no último envio"}
+                            title={lastErr || "Erro no último envio"}
                             className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[10px] font-bold uppercase"
                           >
                             Erro no envio
                           </span>
-                        )}
+                        ) : null}
                       </div>
 
                       <div className="text-xs theme-text-muted font-mono tabular-nums-strict">
@@ -923,15 +1121,20 @@ export function SchedulesTab({
                           {String(job.send_hour).padStart(2, "0")}:
                           {String(job.send_minute).padStart(2, "0")}
                         </strong>{" "}
-                        • Modelo: {getTemplateName(job.template_id)}
+                        — Modelo: {getTemplateName(job.template_id)}
                       </div>
-                      <div className="text-xs theme-text-muted truncate">
-                        Para: <span className="theme-text-primary">{job.recipients}</span>
-                      </div>
-                      {job.last_error && (
-                        <div className="text-[11px] text-red-400 font-mono truncate">
-                          {job.last_error}
+                      {recEmailStr && (
+                        <div className="text-xs theme-text-muted truncate">
+                          E-mail: <span className="theme-text-primary">{recEmailStr}</span>
                         </div>
+                      )}
+                      {recWaStr && (
+                        <div className="text-xs theme-text-muted truncate">
+                          WhatsApp: <span className="text-emerald-400 font-mono">{recWaStr}</span>
+                        </div>
+                      )}
+                      {lastErr && (
+                        <div className="text-[11px] text-red-400 font-mono truncate">{lastErr}</div>
                       )}
                     </div>
 

@@ -4,39 +4,86 @@ export const THEMES: {
   value: AppTheme;
   label: string;
   sublabel: string;
-  swatches?: string[];
+  swatches: [string, string, string]; // [60% Fundo, 30% Apoio, 10% Acento]
 }[] = [
-  { value: "softlan", label: "Softlan Obsidian", sublabel: "Padrão Escuro & Laranja" },
   {
-    value: "midnight-emerald",
-    label: "Midnight Emerald",
-    sublabel: "Verde Esmeralda Profundo",
-    swatches: ["#071D16", "#0E3B2E", "#174D38", "#2E7D5B", "#5EBE97", "#D6F7E8"],
+    value: "softlan",
+    label: "Softlan",
+    sublabel: "Escuro Corporativo & Laranja",
+    swatches: ["#0E1117", "#171D28", "#EA580C"],
   },
   {
-    value: "sunset-coral",
-    label: "Sunset Coral",
-    sublabel: "Coral Quente & Carmim",
-    swatches: ["#351016", "#A52E36", "#E25454", "#FF806A", "#FFB29D", "#FFE5DE"],
+    value: "liquid-glass",
+    label: "Liquid Glass",
+    sublabel: "Vidro Líquido Incolor & Ótico",
+    swatches: ["#0B0C0F", "#9CA3AF", "#FFFFFF"],
   },
   {
-    value: "amethyst",
-    label: "Amethyst",
-    sublabel: "Ametista & Violeta Moderno",
-    swatches: ["#24103D", "#4B1E7A", "#7038A5", "#A56DE2", "#D6B6F5", "#F3E8FF"],
+    value: "claymorphism",
+    label: "Claymorphism",
+    sublabel: "Pastéis 3D Táteis & Color Grading",
+    swatches: ["#ECE8F4", "#E3EFEA", "#D65A47"],
   },
   {
-    value: "royal-sapphire",
-    label: "Royal Sapphire",
-    sublabel: "Safira Real Premium",
-    swatches: ["#091747", "#0D2C8E", "#1746A2", "#3B82F6", "#7DB2FF", "#E6F0FF"],
+    value: "brutalism",
+    label: "Neo-Brutalism",
+    sublabel: "Creme, Mostarda & Menta Rígido",
+    swatches: ["#FFFDF7", "#F59E0B", "#10B981"],
   },
-  { value: "dracula", label: "Dracula", sublabel: "Roxo & Rosa Vampiro" },
-  { value: "glass", label: "Liquid Glass", sublabel: "Transparência Cristalina" },
-  { value: "dark", label: "Dark Carbon", sublabel: "Grafite Minimalista" },
-  { value: "light", label: "Executive Light", sublabel: "Claro Corporativo" },
-  { value: "cloud", label: "Sky Cloud", sublabel: "Azul Céu Suave" },
-  { value: "cyberpunk", label: "Cyberpunk 2077", sublabel: "Neon Amarelo & Ciano" },
+  {
+    value: "editorial-navy",
+    label: "Navy Pulse",
+    sublabel: "Branco Gelo, Azul Marinho & Laranja",
+    swatches: ["#F8F9FA", "#1B263B", "#FF6B00"],
+  },
+  {
+    value: "cobalt-mint",
+    label: "Cobalt Mint",
+    sublabel: "Cinza Claro, Azul Royal & Verde Menta",
+    swatches: ["#F1F5F9", "#1E40AF", "#10B981"],
+  },
+  {
+    value: "obsidian-gold",
+    label: "Obsidian Gold",
+    sublabel: "Preto Fosco, Chumbo & Dourado",
+    swatches: ["#121212", "#2A2A2A", "#D4AF37"],
+  },
+  {
+    value: "sage-terracotta",
+    label: "Sage & Terracotta",
+    sublabel: "Bege Areia, Verde Sálvia & Terracota",
+    swatches: ["#F5F5F0", "#4A6B5D", "#C86D51"],
+  },
+  {
+    value: "crimson-amber",
+    label: "Crimson Amber",
+    sublabel: "Creme, Carmim & Âmbar",
+    swatches: ["#FFFDF7", "#9B1C1C", "#F59E0B"],
+  },
+  {
+    value: "amethyst-magenta",
+    label: "Amethyst Pop",
+    sublabel: "Branco Puro, Roxo Profundo & Magenta",
+    swatches: ["#FFFFFF", "#4C1D95", "#EC4899"],
+  },
+  {
+    value: "minimalism",
+    label: "Minimalism",
+    sublabel: "Linho Quente, Algodão & Cedro",
+    swatches: ["#F3EDE2", "#E8DFD1", "#7A4B31"],
+  },
+  {
+    value: "light",
+    label: "Light",
+    sublabel: "Marfim Suave & Leitura Confortável",
+    swatches: ["#EFECE6", "#FAF8F4", "#2454B5"],
+  },
+  {
+    value: "dark",
+    label: "Dark",
+    sublabel: "Grafite Linear & Índigo Preciso",
+    swatches: ["#0D0F14", "#161922", "#5E6AD2"],
+  },
 ];
 
 export function normalizeSearch(text: string): string {

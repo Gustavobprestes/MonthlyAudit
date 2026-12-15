@@ -1,13 +1,21 @@
+import logging
+import secrets
 from datetime import datetime, timedelta, timezone
+
 import jwt
-from jwt.exceptions import PyJWTError
 from fastapi import Cookie, Depends, HTTPException, status
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
+from jwt.exceptions import PyJWTError
+
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 ALGORITHM = "HS256"
 SESSION_EXPIRE_HOURS = 12
+JWT_ISSUER = "softlan-monthly-audit"
+JWT_AUDIENCE = "softlan-portal"
 
 
 def is_authorized_email(email: str, hosted_domain: str = "") -> bool:
@@ -23,7 +31,7 @@ def verify_google_workspace_token(credential: str) -> dict:
     if not settings.GOOGLE_CLIENT_ID:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="GOOGLE_CLIENT_ID não configurado no servidor.",
+            detail="Autenticação Google não configurada no servidor.",
         )
 
     try:
@@ -33,9 +41,10 @@ def verify_google_workspace_token(credential: str) -> dict:
             settings.GOOGLE_CLIENT_ID,
         )
     except ValueError as exc:
+        logger.warning("Falha na validação do token Google: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Token Google inválido: {exc}",
+            detail="Token Google inválido ou expirado. Tente entrar novamente.",
         ) from exc
 
     if idinfo.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
@@ -76,6 +85,9 @@ def create_session_jwt(user_data: dict, role: str = "user") -> str:
         "name": user_data["name"],
         "picture": user_data.get("picture", ""),
         "role": effective_role,
+        "iss": JWT_ISSUER,
+        "aud": JWT_AUDIENCE,
+        "jti": secrets.token_urlsafe(16),
         "iat": now,
         "exp": expire,
     }
@@ -93,7 +105,9 @@ def get_current_user(softlan_session: str | None = Cookie(default=None)) -> dict
             softlan_session,
             settings.SECRET_KEY,
             algorithms=[ALGORITHM],
-            options={"require": ["exp", "sub"]},
+            issuer=JWT_ISSUER,
+            audience=JWT_AUDIENCE,
+            options={"require": ["exp", "sub", "iat", "jti"]},
         )
         email = str(payload.get("sub", "")).strip().lower()
         if not is_authorized_email(email, email.split("@")[-1] if "@" in email else ""):

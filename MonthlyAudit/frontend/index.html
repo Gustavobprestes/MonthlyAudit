@@ -3,13 +3,151 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Softlan TI • Portal de Auditoria Mensal</title>
+    <title>Softlan TI • Portal de Auditoria Mensal e Conformidade CNJ</title>
+    <meta
+      name="description"
+      content="Plataforma corporativa da Softlan TI para consolidação automatizada de GLPI, Bitdefender EDR, Zabbix e Backblaze B2 em relatórios executivos PDF A4 assinados com SHA-256 e conformidade LGPD."
+    />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="author" content="Gustavo Prestes • Softlan TI" />
+    <meta name="theme-color" content="#0b0e15" />
+
+    <!-- Open Graph / Compartilhamento Corporativo -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Softlan TI" />
+    <meta
+      property="og:title"
+      content="Softlan TI • Portal de Auditoria Mensal e Conformidade CNJ"
+    />
+    <meta
+      property="og:description"
+      content="Relatórios mensais de TI em PDF A4 com assinatura criptográfica SHA-256, integrando GLPI, Bitdefender, Zabbix, Backblaze B2, Gmail e WhatsApp Digisac."
+    />
+    <meta property="og:image" content="/assets/hero/hero-frame-01-coleta.webp" />
+
+    <!-- Twitter / Preview Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Softlan TI • Portal de Auditoria Mensal"
+    />
+    <meta
+      name="twitter:description"
+      content="Consolidação de telemetria GLPI, Bitdefender, Zabbix e Backblaze B2 em PDF assinado com SHA-256."
+    />
+    <meta name="twitter:image" content="/assets/hero/hero-frame-01-coleta.webp" />
+
+    <!-- Preload do ativo principal para proteger o LCP -->
+    <link
+      rel="preload"
+      as="image"
+      href="/assets/hero/hero-frame-01-coleta.webp"
+      type="image/webp"
+    />
+
+    <!-- Previne FOUC aplicando o tema salvo antes do primeiro paint -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("softlan_theme");
+          if (saved) {
+            document.documentElement.setAttribute("data-theme", saved);
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Fontes otimizadas sem bloquear a renderizacao inicial -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@600;700;800;900&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@600;700;800&display=swap"
     />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@600;700;800&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+
+    <!-- Dados Estruturados Schema.org (GEO / AEO Ready) -->
+    <script type="application/ld+json">
+      [
+        {
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          "name": "Softlan TI",
+          "url": "https://softlanti.com.br",
+          "description": "Engenharia de infraestrutura, segurança cibernética, continuidade de negócios e auditoria mensal de TI para serventias extrajudiciais e empresas.",
+          "contactPoint": {
+            "@type": "ContactPoint",
+            "contactType": "Encarregado de Proteção de Dados (LGPD)",
+            "email": "dpo@softdpo.com.br",
+            "availableLanguage": ["Portuguese"]
+          }
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "SoftwareApplication",
+          "name": "Softlan TI • Portal de Auditoria Mensal",
+          "applicationCategory": "BusinessApplication",
+          "operatingSystem": "Web",
+          "inLanguage": "pt-BR",
+          "description": "Plataforma corporativa de auditoria mensal de TI que consolida dados do GLPI, Bitdefender GravityZone, Zabbix e Backblaze B2 em relatórios PDF A4 assinados com hash criptográfico SHA-256 e entrega automatizada via Gmail OAuth e WhatsApp Digisac.",
+          "featureList": [
+            "Coleta paralela por entidade no GLPI e inventário CNJ",
+            "Monitoramento de licenças e proteção Bitdefender EDR",
+            "Calendário diário de backups Zabbix e Backblaze B2",
+            "Geração de relatórios PDF A4 com papel timbrado e assinatura SHA-256",
+            "Agendamento recorrente e envio silencioso via Gmail e Digisac"
+          ],
+          "provider": {
+            "@type": "Organization",
+            "name": "Softlan TI"
+          }
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "O que é o Portal de Auditoria Mensal da Softlan TI?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "É a plataforma corporativa da Softlan TI que consolida automaticamente indicadores mensais de chamados GLPI, inventário de estações, proteção Bitdefender GravityZone, rotinas de backup Zabbix e conformidade CNJ em relatórios PDF auditáveis com selo SHA-256."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Como os dados dos clientes e cartórios são protegidos pela LGPD?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "O acesso é restrito a contas corporativas autenticadas via Google Workspace, tokens sensíveis são criptografados em repouso, cada PDF recebe assinatura de integridade SHA-256 e todas as emissões e disparos ficam registrados em trilha de auditoria sem exposição de segredos."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Como solicitar acesso, correção ou anonimização de dados?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Titulares e gestores podem solicitar cópia estruturada, atualização cadastral ou anonimização de dados pelo canal dpo@softdpo.com.br ou diretamente pelo painel de governança LGPD na área administrativa do portal."
+              }
+            }
+          ]
+        }
+      ]
+    </script>
+
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body class="bg-[#06090f] text-slate-100 antialiased selection:bg-[#ff5a1f] selection:text-white">

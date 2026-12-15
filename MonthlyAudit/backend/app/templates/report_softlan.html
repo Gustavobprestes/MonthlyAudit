@@ -5,39 +5,28 @@
   <style>
     @page {
       size: A4;
-      {% if letterhead %}
-      margin: {{ letterhead.margin_top_mm }}mm 14mm {{ letterhead.margin_bottom_mm }}mm 14mm;
-      {% if not letterhead.hide_default_footer %}
+      margin: 16mm 15mm 18mm 15mm;
       @bottom-left {
-        content: "Softlan TI • Rua João Negrão, 731 • Curitiba - PR | Relatório Confidencial de Auditoria";
+        content: "SoftlanTI — Relatório Executivo Mensal de Auditoria";
         font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-        font-size: 7.2pt;
+        font-size: 7.4pt;
         color: #64748b;
+        border-top: 0.75pt solid #cbd5e1;
+        padding-top: 4pt;
       }
-      {% endif %}
-      @bottom-right {
-        content: "Página " counter(page) " de " counter(pages);
-        font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-        font-size: 7.2pt;
-        font-weight: 700;
-        color: #0f172a;
-      }
-      {% else %}
-      margin: 16mm 14mm 18mm 14mm;
-      @bottom-left {
-        content: "Softlan TI • Rua João Negrão, 731 • Curitiba - PR | Relatório Confidencial de Auditoria";
-        font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-        font-size: 7.2pt;
-        color: #64748b;
+      @bottom-center {
+        content: "";
+        border-top: 0.75pt solid #cbd5e1;
+        padding-top: 4pt;
       }
       @bottom-right {
         content: "Página " counter(page) " de " counter(pages);
         font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-        font-size: 7.2pt;
-        font-weight: 700;
-        color: #0f172a;
+        font-size: 7.4pt;
+        color: #475569;
+        border-top: 0.75pt solid #cbd5e1;
+        padding-top: 4pt;
       }
-      {% endif %}
     }
 
     * {
@@ -48,235 +37,208 @@
 
     body {
       font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-      color: #0f172a;
+      color: #1e293b;
       font-size: 8.6pt;
-      line-height: 1.45;
-      background: {{ 'transparent' if letterhead else '#ffffff' }};
+      line-height: 1.48;
+      background: #ffffff;
     }
 
-    {% if letterhead %}
-    /* Arte A4 fixada em (0, 0) da folha física em todas as páginas */
-    .letterhead-bg {
-      position: fixed;
-      top: -{{ letterhead.margin_top_mm }}mm;
-      left: -14mm;
-      width: 210mm;
-      height: 297mm;
-      z-index: -1;
-    }
-    {% endif %}
-
-    /* Cabeçalho Executivo Padrão */
-    .header-banner {
-      background: linear-gradient(135deg, #0b1120 0%, #1e293b 100%);
-      color: #ffffff;
-      padding: 18px 22px;
-      border-radius: 10px;
-      border-bottom: 4px solid #ff5a1f;
-      margin-bottom: 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+    /* Cabeçalho Institucional Oficial SoftlanTI */
+    .doc-header {
+      padding-bottom: 10px;
+      margin-bottom: 13px;
+      border-bottom: 2px solid #0f2342;
       break-inside: avoid;
+      page-break-inside: avoid;
     }
 
-    /* Cabeçalho Enxuto para Papel Timbrado */
+    .doc-eyebrow {
+      font-size: 7.8pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #1d4ed8;
+      margin-bottom: 4px;
+    }
+
+    .doc-main-title {
+      font-size: 16.5pt;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: -0.015em;
+      line-height: 1.15;
+      color: #0b1c36;
+      margin-bottom: 5px;
+    }
+
+    .doc-subtitle {
+      font-size: 8.2pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      line-height: 1.35;
+      color: #475569;
+    }
+
+    /* Cabeçalho Compacto quando Papel Timbrado oculta o padrão */
     .letterhead-meta-bar {
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
-      padding-bottom: 10px;
-      margin-bottom: 14px;
-      border-bottom: 2px solid #ff5a1f;
+      padding-bottom: 9px;
+      margin-bottom: 13px;
+      border-bottom: 2px solid #0f2342;
       break-inside: avoid;
     }
 
     .letterhead-meta-title {
       font-size: 13pt;
       font-weight: 900;
-      color: #0f172a;
+      color: #0b1c36;
+      text-transform: uppercase;
       letter-spacing: -0.01em;
     }
 
     .letterhead-meta-sub {
-      font-size: 7.8pt;
+      font-size: 7.6pt;
+      font-weight: 700;
       color: #475569;
+      text-transform: uppercase;
       margin-top: 2px;
     }
 
     .letterhead-meta-right {
       text-align: right;
-      font-size: 7.6pt;
+      font-size: 7.5pt;
       color: #334155;
       line-height: 1.45;
     }
 
-    .brand-title {
-      font-size: 16pt;
-      font-weight: 900;
-      letter-spacing: -0.02em;
-    }
-
-    .brand-title span {
-      color: #ff5a1f;
-    }
-
-    .brand-sub {
-      font-size: 7.8pt;
-      color: #cbd5e1;
-      margin-top: 3px;
-      letter-spacing: 0.02em;
-    }
-
-    .meta-box {
-      text-align: right;
-      font-size: 7.8pt;
-      color: #e2e8f0;
-      line-height: 1.5;
-    }
-
-    .meta-box strong {
-      color: #ff5a1f;
-      font-size: 10pt;
-      display: block;
-      margin-bottom: 1px;
-    }
-
-    /* Estrutura de Seções */
-    .section-compact {
-      margin-bottom: 16px;
+    /* Tabelas de Metadados e Identificação (Padrão Laudo SoftlanTI) */
+    table.meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 12px;
+      font-size: 8pt;
+      background-color: rgba(255, 255, 255, 0.94);
       break-inside: avoid;
       page-break-inside: avoid;
     }
 
-    .section-flow {
-      margin-bottom: 18px;
+    table.meta-table th {
+      background-color: #0f2342;
+      color: #ffffff;
+      text-align: left;
+      padding: 6px 10px;
+      font-size: 7.4pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      border: 1px solid #0f2342;
     }
 
-    .section-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1.5px solid #e2e8f0;
-      padding-bottom: 5px;
-      margin-bottom: 10px;
+    table.meta-table td {
+      padding: 5.5px 10px;
+      border: 1px solid #cbd5e1;
+      vertical-align: top;
+      line-height: 1.38;
+    }
+
+    table.meta-table td.meta-key {
+      width: 34%;
+      background-color: #f1f5f9;
+      font-weight: 700;
+      color: #1e293b;
+    }
+
+    table.meta-table td.meta-val {
+      width: 66%;
+      color: #0f172a;
+    }
+
+    .status-text-ok {
+      color: #047857;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .status-text-warn {
+      color: #b45309;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    /* Estrutura de Seções Numeradas */
+    .section-block {
+      margin-top: 14px;
+      margin-bottom: 14px;
+    }
+
+    .section-heading {
+      font-size: 10.5pt;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.01em;
+      color: #0f2342;
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid #cbd5e1;
       break-after: avoid;
       page-break-after: avoid;
     }
 
-    .section-title {
-      font-size: 9.6pt;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #0f172a;
-      display: flex;
-      align-items: center;
+    .section-lead {
+      font-size: 8pt;
+      font-style: italic;
+      color: #475569;
+      margin-bottom: 8px;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
-    .section-title::before {
-      content: "";
-      display: inline-block;
-      width: 6px;
-      height: 14px;
-      background-color: #ff5a1f;
-      border-radius: 2px;
-      margin-right: 8px;
-      flex-shrink: 0;
-    }
-
-    .section-tag {
-      font-size: 7pt;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: #64748b;
-      letter-spacing: 0.04em;
-    }
-
-    /* Cartão de Resumo */
-    .summary-card {
-      background-color: rgba(248, 250, 252, 0.88);
-      border: 1px solid #e2e8f0;
-      border-left: 4px solid #ff5a1f;
-      padding: 11px 15px;
-      border-radius: 6px;
-      color: #334155;
+    .prose-paragraph {
       font-size: 8.6pt;
-      line-height: 1.5;
+      line-height: 1.52;
+      color: #1e293b;
+      text-align: justify;
+      margin-bottom: 8px;
+    }
+
+    /* Quadros Técnicos e Notas de Atenção */
+    .notice-box {
+      background-color: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 3.5px solid #0f2342;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      font-size: 8pt;
+      line-height: 1.45;
+      color: #1e293b;
       break-inside: avoid;
     }
 
-    .summary-card.ok {
-      border-left-color: #059669;
-      background-color: rgba(240, 253, 244, 0.9);
+    .notice-box.ok {
+      background-color: #f0fdf4;
+      border-color: #bbf7d0;
+      border-left-color: #047857;
       color: #14532d;
     }
 
-    .summary-card.warn {
-      border-left-color: #d97706;
-      background-color: rgba(255, 251, 235, 0.9);
+    .notice-box.homologation {
+      background-color: #fffbeb;
+      border-color: #fde68a;
+      border-left-color: #b45309;
       color: #78350f;
     }
 
-    /* Grade de KPIs */
-    .kpi-grid {
-      display: table;
-      width: 100%;
-      table-layout: fixed;
-      border-spacing: 8px 0;
-      margin: 0 -8px 12px -8px;
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-
-    .kpi-card {
-      display: table-cell;
-      background: rgba(248, 250, 252, 0.88);
-      border: 1px solid #e2e8f0;
-      border-top: 3px solid #0f172a;
-      border-radius: 7px;
-      padding: 10px 12px;
-      vertical-align: top;
-    }
-
-    .kpi-card.accent-top { border-top-color: #ff5a1f; }
-    .kpi-card.emerald-top { border-top-color: #059669; }
-    .kpi-card.sky-top { border-top-color: #0284c7; }
-
-    .kpi-label {
-      font-size: 6.6pt;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: #64748b;
-      letter-spacing: 0.04em;
-      margin-bottom: 4px;
-    }
-
-    .kpi-value {
-      font-size: 13.5pt;
-      font-weight: 800;
-      color: #0f172a;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .kpi-value.accent { color: #ff5a1f; }
-    .kpi-value.emerald { color: #059669; }
-    .kpi-value.err { color: #dc2626; }
-
-    .kpi-sub {
-      font-size: 6.8pt;
-      color: #64748b;
-      margin-top: 2px;
-    }
-
-    /* Tabelas Executivas */
+    /* Tabelas de Dados Técnicos (Grade Completa SoftlanTI) */
     table.data-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 7.6pt;
-      border: 1px solid #e2e8f0;
+      font-size: 7.7pt;
+      margin-top: 4px;
       margin-bottom: 10px;
-      background-color: rgba(255, 255, 255, 0.88);
+      background-color: rgba(255, 255, 255, 0.94);
     }
 
     table.data-table thead {
@@ -289,34 +251,48 @@
     }
 
     table.data-table th {
-      background-color: #0f172a;
+      background-color: #0f2342;
       color: #ffffff;
       text-align: left;
-      padding: 6.5px 9px;
-      font-weight: 700;
+      padding: 6px 8px;
+      font-weight: 800;
       text-transform: uppercase;
-      font-size: 6.7pt;
-      letter-spacing: 0.04em;
+      font-size: 7pt;
+      letter-spacing: 0.02em;
+      border: 1px solid #0f2342;
     }
 
     table.data-table td {
-      padding: 6.5px 9px;
-      border-bottom: 1px solid #e2e8f0;
+      padding: 5.5px 8px;
+      border: 1px solid #cbd5e1;
       vertical-align: middle;
+      color: #0f172a;
     }
 
     table.data-table tr:nth-child(even) td {
-      background-color: rgba(248, 250, 252, 0.85);
+      background-color: #f8fafc;
     }
 
-    /* Badges */
+    .sub-heading {
+      font-size: 8.1pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #0f2342;
+      letter-spacing: 0.02em;
+      margin: 9px 0 5px 0;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    /* Badges Discretos */
     .badge-ok {
       background-color: #dcfce7;
       color: #166534;
-      padding: 2.5px 8px;
-      border-radius: 4px;
+      border: 1px solid #86efac;
+      padding: 1.5px 7px;
+      border-radius: 3px;
       font-weight: 700;
-      font-size: 6.7pt;
+      font-size: 6.8pt;
       display: inline-block;
       white-space: nowrap;
     }
@@ -324,10 +300,11 @@
     .badge-warn {
       background-color: #fef3c7;
       color: #92400e;
-      padding: 2.5px 8px;
-      border-radius: 4px;
+      border: 1px solid #fcd34d;
+      padding: 1.5px 7px;
+      border-radius: 3px;
       font-weight: 700;
-      font-size: 6.7pt;
+      font-size: 6.8pt;
       display: inline-block;
       white-space: nowrap;
     }
@@ -335,10 +312,11 @@
     .badge-err {
       background-color: #fee2e2;
       color: #991b1b;
-      padding: 2.5px 8px;
-      border-radius: 4px;
+      border: 1px solid #fca5a5;
+      padding: 1.5px 7px;
+      border-radius: 3px;
       font-weight: 700;
-      font-size: 6.7pt;
+      font-size: 6.8pt;
       display: inline-block;
       white-space: nowrap;
     }
@@ -346,76 +324,52 @@
     .badge-muted {
       background-color: #f1f5f9;
       color: #475569;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 6.7pt;
-      display: inline-block;
-    }
-
-    /* Barra de Progresso Provimento */
-    .cnj-hero-box {
-      background: rgba(248, 250, 252, 0.88);
       border: 1px solid #cbd5e1;
-      border-left: 4px solid #ff5a1f;
-      border-radius: 8px;
-      padding: 12px 16px;
-      margin-bottom: 12px;
-      break-inside: avoid;
+      padding: 1.5px 7px;
+      border-radius: 3px;
+      font-weight: 600;
+      font-size: 6.8pt;
+      display: inline-block;
+      white-space: nowrap;
     }
 
-    .cnj-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-
-    .cnj-percent-badge {
-      background-color: #ff5a1f;
-      color: #ffffff;
-      font-size: 14pt;
-      font-weight: 900;
-      padding: 4px 12px;
-      border-radius: 6px;
-      font-variant-numeric: tabular-nums;
-    }
-
+    /* Barra de Progresso */
     .progress-track {
       width: 100%;
-      height: 7px;
+      height: 6px;
       background-color: #e2e8f0;
-      border-radius: 99px;
+      border-radius: 3px;
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
-      background: linear-gradient(90deg, #ff5a1f, #f97316);
-      border-radius: 99px;
-    }
-
-    /* Barras de Disco */
-    .disk-bar-track {
-      width: 100%;
-      height: 6px;
-      background: #e2e8f0;
-      border-radius: 99px;
-      overflow: hidden;
+      background-color: #1d4ed8;
     }
 
     .disk-bar-fill {
       height: 100%;
-      border-radius: 99px;
+    }
+
+    .disk-fill-ok {
+      background-color: #1d4ed8;
+    }
+
+    .disk-fill-warn {
+      background-color: #d97706;
+    }
+
+    .disk-fill-crit {
+      background-color: #dc2626;
     }
 
     /* Plantão do Óbito */
     .obito-card {
-      background-color: rgba(248, 250, 252, 0.88);
+      background-color: #f8fafc;
       border: 1px solid #cbd5e1;
-      border-left: 4px solid #0f172a;
-      border-radius: 7px;
-      padding: 9px 12px;
-      margin-bottom: 8px;
+      border-left: 3.5px solid #0f2342;
+      padding: 8px 11px;
+      margin-bottom: 7px;
       break-inside: avoid;
     }
 
@@ -423,129 +377,293 @@
       display: flex;
       justify-content: space-between;
       font-weight: 800;
-      font-size: 8.3pt;
-      color: #0f172a;
-      margin-bottom: 4px;
+      font-size: 8.2pt;
+      color: #0f2342;
+      margin-bottom: 3px;
     }
 
     .obito-meta {
       font-size: 7.3pt;
       color: #475569;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
 
     .obito-validation {
       background-color: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 5px;
-      padding: 6px 9px;
-      font-size: 7.7pt;
+      border: 1px solid #cbd5e1;
+      padding: 5px 8px;
+      font-size: 7.6pt;
       color: #1e293b;
     }
 
-    .sub-heading {
-      font-size: 8pt;
-      font-weight: 800;
+    /* Termo Final de Conformidade e Assinatura (Página Final) */
+    .compliance-box {
+      background-color: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #0f2342;
+      padding: 11px 14px;
+      margin-top: 10px;
+      margin-bottom: 18px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .compliance-title {
+      font-size: 8.3pt;
+      font-weight: 900;
       text-transform: uppercase;
-      color: #334155;
-      letter-spacing: 0.03em;
-      margin: 10px 0 6px 0;
-      break-after: avoid;
+      color: #0f2342;
+      margin-bottom: 5px;
+      letter-spacing: 0.01em;
+    }
+
+    .compliance-body {
+      font-size: 8pt;
+      line-height: 1.48;
+      color: #1e293b;
+    }
+
+    .signature-block {
+      margin-top: 32px;
+      width: 245px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .signature-line {
+      border-top: 1.5px solid #0f2342;
+      padding-top: 5px;
+    }
+
+    .signature-name {
+      font-size: 8.4pt;
+      font-weight: 800;
+      color: #0f2342;
+    }
+
+    .signature-role {
+      font-size: 7.6pt;
+      color: #475569;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
     }
   </style>
+  {% set safe_footer_client = (data.client_name or '') | replace('"', '') | replace('\\', '') | replace('\n', ' ') %}
+  {% set safe_footer_month = (data.reference_month or '') | replace('"', '') | replace('\\', '') | replace('\n', ' ') %}
+  {% if letterhead %}
+  {{ (
+    '\x3cstyle\x3e'
+    '@page { margin: ' ~ (letterhead.margin_top_mm | int) ~ 'mm 15mm ' ~ (letterhead.margin_bottom_mm | int) ~ 'mm 15mm; '
+    ~ (
+      '@bottom-left { content: none; border-top: none; } @bottom-center { content: none; border-top: none; } @bottom-right { border-top: none; }'
+      if letterhead.hide_default_footer else
+      '@bottom-left { content: "SoftlanTI — Relatório de Auditoria ' ~ safe_footer_month ~ ' | ' ~ safe_footer_client ~ '"; }'
+    )
+    ~ ' }'
+    'body { background: transparent; }'
+    '.letterhead-bg { position: fixed; top: -' ~ (letterhead.margin_top_mm | int) ~ 'mm; left: -15mm; width: 210mm; height: 297mm; z-index: -1; }'
+    '\x3c/style\x3e'
+  ) | safe }}
+  {% else %}
+  {{ (
+    '\x3cstyle\x3e'
+    '@page { @bottom-left { content: "SoftlanTI — Relatório de Auditoria ' ~ safe_footer_month ~ ' | ' ~ safe_footer_client ~ '"; } }'
+    '\x3c/style\x3e'
+  ) | safe }}
+  {% endif %}
 </head>
 <body>
   {% if letterhead %}
   <img class="letterhead-bg" src="{{ letterhead.image_data }}" alt="" />
   {% endif %}
 
-  <!-- CABEÇALHO -->
+  {% set holder = data.holder_info if (data.holder_info is defined and data.holder_info) else (data.client_account if (data.client_account is defined and data.client_account) else none) %}
+  {% set report_code = "AUD-" ~ (data.reference_month | replace('-', '')) ~ "-" ~ ("%02d" % (data.client_mapping_id or 1)) %}
+
+  <!-- CABEÇALHO INSTITUCIONAL -->
   {% if letterhead and letterhead.hide_default_header %}
   <div class="letterhead-meta-bar">
     <div>
-      <div class="letterhead-meta-title">{{ data.client_name }}</div>
-      <div class="letterhead-meta-sub">Relatório Executivo de Auditoria, Segurança &amp; Continuidade</div>
+      <div class="letterhead-meta-title">Relatório Executivo Mensal de Auditoria em TI</div>
+      <div class="letterhead-meta-sub">{{ data.client_name }} • Competência {{ data.reference_month }}</div>
     </div>
     <div class="letterhead-meta-right">
-      <div>Competência: <strong style="color: #ff5a1f;">{{ data.reference_month }}</strong></div>
-      <div>Emitido em {{ generated_at }} • {{ generated_by }}</div>
+      <div>Código: <strong>{{ report_code }}</strong></div>
+      <div>Emissão: {{ generated_at }}</div>
     </div>
   </div>
   {% else %}
-  <div class="header-banner">
-    <div>
-      <div class="brand-title">SOFTLAN <span>TI</span></div>
-      <div class="brand-sub">Relatório Executivo de Auditoria, Segurança &amp; Continuidade</div>
-    </div>
-    <div class="meta-box">
-      <strong>{{ data.client_name }}</strong>
-      <div>Competência: <b>{{ data.reference_month }}</b></div>
-      <div>Emitido em {{ generated_at }} • {{ generated_by }}</div>
-    </div>
+  <div class="doc-header">
+    <div class="doc-eyebrow">SOFTLANTI — GOVERNANÇA, SEGURANÇA DA INFORMAÇÃO E AUDITORIA TÉCNICA</div>
+    <div class="doc-main-title">RELATÓRIO EXECUTIVO MENSAL DE AUDITORIA E CONTINUIDADE</div>
+    <div class="doc-subtitle">LAUDO TÉCNICO DE OPERAÇÃO, PROTEÇÃO CIBERNÉTICA E CONFORMIDADE EM TI — POLÍTICAS SOFTLANTI</div>
   </div>
   {% endif %}
 
-  <!-- PARECER EXECUTIVO -->
-  {% if data.executive_summary %}
-  <div class="section-compact">
-    <div class="section-header">
-      <div class="section-title">Parecer Executivo da Engenharia</div>
-      <div class="section-tag">Síntese Gerencial</div>
-    </div>
-    <div class="summary-card">{{ data.executive_summary }}</div>
-  </div>
-  {% endif %}
+  <!-- TABELA 1: METADADOS DO DOCUMENTO -->
+  <table class="meta-table">
+    <thead>
+      <tr>
+        <th style="width: 34%;">METADADOS DO DOCUMENTO</th>
+        <th style="width: 66%;">INFORMAÇÕES DE REGISTRO</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="meta-key">Código do Relatório:</td>
+        <td class="meta-val"><strong>{{ report_code }}</strong></td>
+      </tr>
+      <tr>
+        <td class="meta-key">Competência Auditada:</td>
+        <td class="meta-val"><strong>{{ data.reference_month }}</strong> — Consolidado Mensal de Operações</td>
+      </tr>
+      <tr>
+        <td class="meta-key">Data de Emissão:</td>
+        <td class="meta-val">{{ generated_at }}</td>
+      </tr>
+      <tr>
+        <td class="meta-key">Modelo / Padrão Aplicado:</td>
+        <td class="meta-val">{{ data.template_name or 'Padrão Completo SoftlanTI' }} &amp; Diretrizes LGPD (Lei nº 13.709/2018)</td>
+      </tr>
+      <tr>
+        <td class="meta-key">Plataformas Auditadas:</td>
+        <td class="meta-val">GLPI Service Desk &amp; Inventário, Bitdefender GravityZone EDR e Zabbix (Rotinas de Backup)</td>
+      </tr>
+      {% if data.show_backups %}
+      <tr>
+        <td class="meta-key">Status do Módulo de Backups:</td>
+        <td class="meta-val"><span class="status-text-warn">MODELO ILUSTRATIVO — EXTRATOR DE LOGS ZABBIX EM FINALIZAÇÃO</span></td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td class="meta-key">Responsável Técnico:</td>
+        <td class="meta-val">{{ generated_by }} (Equipe SoftlanTI)</td>
+      </tr>
+    </tbody>
+  </table>
 
-  {# Contador dinâmico: numera sequencialmente (1, 2, 3...) apenas os pilares habilitados #}
+  <!-- TABELA 2: IDENTIFICAÇÃO DO CLIENTE / SERVENTIA -->
+  <table class="meta-table">
+    <thead>
+      <tr>
+        <th style="width: 34%;">IDENTIFICAÇÃO DO CLIENTE / SERVENTIA</th>
+        <th style="width: 66%;">DADOS CADASTRAIS E ESCOPO</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="meta-key">Denominação / Cliente:</td>
+        <td class="meta-val">
+          <strong>{{ data.client_name }}</strong>
+          {% if holder and holder.cns_code %} — CNS {{ holder.cns_code }}{% endif %}
+        </td>
+      </tr>
+      {% if holder and holder.holder_name %}
+      <tr>
+        <td class="meta-key">Responsável / Titular:</td>
+        <td class="meta-val">{{ holder.holder_name }}</td>
+      </tr>
+      {% endif %}
+      {% if holder and (holder.registry_type or holder.registry_class) %}
+      <tr>
+        <td class="meta-key">Classe / Atribuição:</td>
+        <td class="meta-val">
+          {{ holder.registry_type or '' }}{% if holder.registry_type and holder.registry_class %} • {% endif %}{{ holder.registry_class or '' }}
+        </td>
+      </tr>
+      {% endif %}
+      {% if holder and holder.address %}
+      <tr>
+        <td class="meta-key">Endereço:</td>
+        <td class="meta-val">{{ holder.address }}</td>
+      </tr>
+      {% endif %}
+      {% if holder and (holder.emails or holder.whatsapp_numbers) %}
+      <tr>
+        <td class="meta-key">Contato Oficial:</td>
+        <td class="meta-val">
+          {% if holder.whatsapp_numbers %}{{ holder.whatsapp_numbers | join(' | ') }}{% endif %}
+          {% if holder.whatsapp_numbers and holder.emails %} | {% endif %}
+          {% if holder.emails %}{{ holder.emails | join(' | ') }}{% endif %}
+        </td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td class="meta-key">Ambiente Monitorado:</td>
+        <td class="meta-val">
+          {{ (data.unified_assets or []) | length or (data.glpi_summary.inventory.total_machines if (data.glpi_summary and data.glpi_summary.inventory) else 0) }} ativo(s) inventariado(s) na infraestrutura gerenciada
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
   {% set sec = namespace(num=0) %}
+
+  <!-- 1. OBJETIVO E PARECER EXECUTIVO -->
+  {% if data.executive_summary %}
+  {% set sec.num = sec.num + 1 %}
+  <div class="section-block">
+    <div class="section-heading">{{ sec.num }}. OBJETIVO E PARECER EXECUTIVO DA ENGENHARIA</div>
+    <p class="prose-paragraph">
+      Este documento formaliza e consolida a auditoria técnica mensal executada pela equipe da <strong>SoftlanTI</strong> no ambiente computacional de <strong>{{ data.client_name }}</strong> durante a competência <strong>{{ data.reference_month }}</strong>, abrangendo proteção antimalware, disponibilidade de suporte e continuidade operacional.
+    </p>
+    <div class="notice-box">
+      <strong>Parecer Técnico Consolidado:</strong> {{ data.executive_summary }}
+    </div>
+  </div>
+  {% endif %}
 
   <!-- PILAR: AUDITORIA DE SEGURANÇA -->
   {% if data.show_bitdefender and data.bitdefender_summary %}
   {% set sec.num = sec.num + 1 %}
-  <div class="section-flow">
-    <div class="section-header">
-      <div class="section-title">{{ sec.num }}. Auditoria de Segurança</div>
-      <div class="section-tag">Proteção de Estações &amp; Ameaças</div>
-    </div>
+  <div class="section-block">
+    <div class="section-heading">{{ sec.num }}. AUDITORIA DE SEGURANÇA E PROTEÇÃO DE ESTAÇÕES</div>
+    <div class="section-lead">Indicadores consolidados da plataforma Bitdefender GravityZone EDR durante o período auditado.</div>
 
-    <div class="kpi-grid">
-      <div class="kpi-card emerald-top">
-        <div class="kpi-label">Estações Protegidas</div>
-        <div class="kpi-value emerald">
-          {{ data.bitdefender_summary.used_seats or data.bitdefender_summary.managed_endpoints }} /
-          {{ data.bitdefender_summary.total_seats or data.bitdefender_summary.total_endpoints }}
-        </div>
-        <div class="kpi-sub">Licenças ativas em operação</div>
-      </div>
-      <div class="kpi-card emerald-top">
-        <div class="kpi-label">Índice de Integridade</div>
-        <div class="kpi-value emerald">{{ data.bitdefender_summary.security_health_percent }}%</div>
-        <div class="kpi-sub">Ambiente monitorado em tempo real</div>
-      </div>
-      <div class="kpi-card accent-top">
-        <div class="kpi-label">Ameaças / Bloqueios</div>
-        <div class="kpi-value {{ 'accent' if (data.bitdefender_summary.total_blocked_events or 0) > 0 else '' }}">
-          {{ data.bitdefender_summary.total_blocked_events or data.bitdefender_summary.quarantine_items or 0 }}
-        </div>
-        <div class="kpi-sub">Eventos interceptados no período</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Vigência do Licenciamento</div>
-        <div class="kpi-value">{{ data.bitdefender_summary.expiration_date }}</div>
-        <div class="kpi-sub">Cobertura corporativa ativa</div>
-      </div>
-    </div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 34%;">INDICADOR DE SEGURANÇA</th>
+          <th style="width: 24%;">RESULTADO APURADO</th>
+          <th style="width: 42%;">CONDIÇÃO E OBSERVAÇÃO TÉCNICA</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Estações Protegidas / Licenças</strong></td>
+          <td class="mono"><strong>{{ data.bitdefender_summary.used_seats or data.bitdefender_summary.managed_endpoints }} / {{ data.bitdefender_summary.total_seats or data.bitdefender_summary.total_endpoints }}</strong></td>
+          <td>Licenciamento corporativo ativo em operação</td>
+        </tr>
+        <tr>
+          <td><strong>Índice de Integridade do Parque</strong></td>
+          <td class="mono"><strong style="color: #047857;">{{ data.bitdefender_summary.security_health_percent }}%</strong></td>
+          <td>Monitoramento contínuo contra malware, ransomware e intrusões</td>
+        </tr>
+        <tr>
+          <td><strong>Ameaças Interceptadas / Bloqueios</strong></td>
+          <td class="mono"><strong>{{ data.bitdefender_summary.total_blocked_events or data.bitdefender_summary.quarantine_items or 0 }}</strong></td>
+          <td>Eventos neutralizados automaticamente pelo agente EDR</td>
+        </tr>
+        <tr>
+          <td><strong>Vigência do Licenciamento</strong></td>
+          <td class="mono"><strong>{{ data.bitdefender_summary.expiration_date }}</strong></td>
+          <td>Cobertura contratual vigente</td>
+        </tr>
+      </tbody>
+    </table>
 
     <div class="sub-heading">Detalhamento de Ameaças e Bloqueios</div>
     {% if data.bitdefender_summary.threat_events %}
       <table class="data-table">
         <thead>
           <tr>
-            <th style="width: 110px;">Estação / IP</th>
+            <th style="width: 115px;">Estação / IP</th>
             <th>Ameaça Identificada</th>
             <th>Arquivo / Origem</th>
             <th style="width: 105px;">Ação Executada</th>
-            <th style="width: 68px;">Data</th>
+            <th style="width: 70px;">Data</th>
           </tr>
         </thead>
         <tbody>
@@ -553,109 +671,135 @@
           <tr>
             <td>
               <strong>{{ ev.endpoint }}</strong>
-              {% if ev.ip and ev.ip != '-' %}<div style="font-size: 6.6pt; color: #64748b;">{{ ev.ip }}</div>{% endif %}
+              {% if ev.ip and ev.ip != '-' %}<div class="mono" style="font-size: 6.7pt; color: #64748b;">{{ ev.ip }}</div>{% endif %}
             </td>
             <td><strong>{{ ev.threat }}</strong></td>
-            <td style="font-family: monospace; font-size: 6.8pt; color: #475569;">{{ ev.target }}</td>
+            <td class="mono" style="font-size: 6.8pt; color: #475569;">{{ ev.target }}</td>
             <td><span class="badge-ok">{{ ev.action }}</span></td>
-            <td style="font-family: monospace;">{{ ev.date }}</td>
+            <td class="mono">{{ ev.date }}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     {% else %}
-      <div class="summary-card ok">
+      <div class="notice-box ok">
         <strong>Ambiente Íntegro:</strong> Nenhuma ameaça ativa, execução maliciosa ou item em quarentena foi registrado nas estações monitoradas durante a competência {{ data.reference_month }}.
       </div>
     {% endif %}
   </div>
   {% endif %}
 
-  <!-- PILAR: MONITORAMENTO DE BACKUPS E DISCOS -->
-  {% if data.show_backups and data.backup_summary and data.backup_summary.active_channels %}
+  <!-- PILAR: MONITORAMENTO DE BACKUPS E DISCOS (MODELO ILUSTRATIVO - ZABBIX EM IMPLANTAÇÃO) -->
+  {% if data.show_backups %}
   {% set sec.num = sec.num + 1 %}
-  <div class="section-flow">
-    <div class="section-header">
-      <div class="section-title">{{ sec.num }}. Monitoramento de Backups e Discos</div>
-      <div class="section-tag">Continuidade de Negócios</div>
+  <div class="section-block">
+    <div class="section-heading">{{ sec.num }}. MONITORAMENTO DE BACKUPS E DISCOS (MODELO ILUSTRATIVO)</div>
+    <div class="section-lead">Estrutura demonstrativa de acompanhamento de rotinas de cópia de segurança e ocupação de volumes via Zabbix.</div>
+
+    <div class="notice-box homologation">
+      <strong>Nota Técnica — Módulo em Homologação (Não considerar 100%):</strong> O layout e as tabelas desta seção representam apenas o <strong>modelo ilustrativo</strong> de como os indicadores de backup serão apresentados neste relatório. A extração automatizada dos logs do Zabbix depende de integração complementar em fase de finalização por fornecedor terceiro; portanto, os campos abaixo <strong>não representam apuração definitiva de 100%</strong> na competência {{ data.reference_month }}.
     </div>
 
-    <div class="kpi-grid">
-      <div class="kpi-card sky-top">
-        <div class="kpi-label">SLA Médio de Backups</div>
-        <div class="kpi-value {{ 'emerald' if (data.backup_summary.overall_sla_percent or 0) >= 95 else ('err' if (data.backup_summary.overall_sla_percent or 0) < 80 else 'accent') }}">
-          {{ data.backup_summary.overall_sla_percent }}%
-        </div>
-        <div class="kpi-sub">Disponibilidade consolidada (competência)</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Rotinas Auditadas</div>
-        <div class="kpi-value">{{ data.backup_summary.active_channels | length }}</div>
-        <div class="kpi-sub">Camadas locais, réplicas e nuvem</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Volumes Monitorados</div>
-        <div class="kpi-value">{{ (data.backup_summary.disk_usage or []) | length }}</div>
-        <div class="kpi-sub">Capacidade de armazenamento</div>
-      </div>
-    </div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 34%;">PARÂMETRO DE CONTINUIDADE</th>
+          <th style="width: 26%;">ESTADO ATUAL</th>
+          <th style="width: 40%;">OBSERVAÇÃO DE IMPLANTAÇÃO</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>SLA Consolidado de Backups (Zabbix)</strong></td>
+          <td><span class="badge-warn">Em Implantação</span></td>
+          <td>Aguardando conclusão da ferramenta de extração de logs de terceiro</td>
+        </tr>
+        <tr>
+          <td><strong>Rotinas Mapeadas no Modelo</strong></td>
+          <td class="mono"><strong>{{ (data.backup_summary.active_channels | length) if (data.backup_summary and data.backup_summary.active_channels) else 3 }} camada(s)</strong></td>
+          <td>Estrutura prevista: Local, Réplica e Nuvem Externa</td>
+        </tr>
+        <tr>
+          <td><strong>Volumes de Armazenamento</strong></td>
+          <td class="mono"><strong>{{ (data.backup_summary.disk_usage | length) if (data.backup_summary and data.backup_summary.disk_usage) else 0 }} volume(s)</strong></td>
+          <td>Leitura preliminar de capacidade em disco</td>
+        </tr>
+      </tbody>
+    </table>
 
-    <div class="sub-heading">Rotinas de Cópia de Segurança</div>
+    <div class="sub-heading">Modelo Estrutural — Rotinas de Cópia de Segurança</div>
     <table class="data-table">
       <thead>
         <tr>
           <th>Camada / Rotina de Backup</th>
-          <th style="width: 95px;">Status Atual</th>
-          <th style="width: 85px;">SLA Mensal</th>
-          <th style="width: 115px;">Última Verificação</th>
+          <th style="width: 125px;">Situação da Coleta</th>
+          <th style="width: 110px;">SLA Apurado</th>
+          <th style="width: 115px;">Última Leitura</th>
         </tr>
       </thead>
       <tbody>
-        {% for ch in data.backup_summary.active_channels %}
-        <tr>
-          <td><strong>{{ ch.channel }}</strong></td>
-          <td>
-            {% if ch.is_healthy %}
-            <span class="badge-ok">{{ ch.status }}</span>
-            {% else %}
-            <span class="badge-err">{{ ch.status }}</span>
-            {% endif %}
-          </td>
-          <td><strong>{{ ch.sla_30d_percent }}%</strong></td>
-          <td style="font-family: monospace;">{{ ch.last_check }}</td>
-        </tr>
-        {% endfor %}
+        {% if data.backup_summary and data.backup_summary.active_channels %}
+          {% for ch in data.backup_summary.active_channels %}
+          <tr>
+            <td><strong>{{ ch.channel }}</strong></td>
+            <td><span class="badge-warn">Modelo Ilustrativo</span></td>
+            <td class="mono" style="color: #64748b;">Aguardando extrator</td>
+            <td class="mono" style="color: #64748b;">{{ ch.last_check or 'Em homologação' }}</td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td><strong>Backup Local — Banco de Dados e Arquivos</strong></td>
+            <td><span class="badge-warn">Modelo Ilustrativo</span></td>
+            <td class="mono" style="color: #64748b;">Aguardando extrator</td>
+            <td class="mono" style="color: #64748b;">Em homologação</td>
+          </tr>
+          <tr>
+            <td><strong>Réplica Secundária / Storage</strong></td>
+            <td><span class="badge-warn">Modelo Ilustrativo</span></td>
+            <td class="mono" style="color: #64748b;">Aguardando extrator</td>
+            <td class="mono" style="color: #64748b;">Em homologação</td>
+          </tr>
+          <tr>
+            <td><strong>Backup em Nuvem Externa (Offsite)</strong></td>
+            <td><span class="badge-warn">Modelo Ilustrativo</span></td>
+            <td class="mono" style="color: #64748b;">Aguardando extrator</td>
+            <td class="mono" style="color: #64748b;">Em homologação</td>
+          </tr>
+        {% endif %}
       </tbody>
     </table>
 
-    {% if data.backup_summary.disk_usage %}
-    <div class="sub-heading">Ocupação de Discos e Armazenamento</div>
+    {% if data.backup_summary and data.backup_summary.disk_usage %}
+    <div class="sub-heading">Referência Preliminar — Ocupação de Discos</div>
     <table class="data-table">
       <thead>
         <tr>
           <th>Volume / Unidade</th>
-          <th style="width: 180px;">Nível de Ocupação</th>
+          <th style="width: 170px;">Ocupação Visual</th>
           <th style="width: 65px; text-align: right;">Uso</th>
-          <th style="width: 85px; text-align: center;">Condição</th>
+          <th style="width: 95px; text-align: center;">Condição</th>
         </tr>
       </thead>
       <tbody>
         {% for d in data.backup_summary.disk_usage %}
+        {% set disk_pct = d.used_percent if d.used_percent <= 100 else 100 %}
+        {% set disk_fill_cls = 'disk-fill-crit' if d.used_percent >= 90 else ('disk-fill-warn' if d.used_percent >= 80 else 'disk-fill-ok') %}
         <tr>
           <td><strong>{{ d.volume }}</strong></td>
           <td>
-            <div class="disk-bar-track">
-              <div class="disk-bar-fill" style="width: {{ d.used_percent if d.used_percent <= 100 else 100 }}%; background-color: {{ '#dc2626' if d.used_percent >= 90 else ('#d97706' if d.used_percent >= 80 else '#059669') }};"></div>
+            <div class="progress-track">
+              <div class="disk-bar-fill {{ disk_fill_cls }}" {{ ('style="width: ' ~ disk_pct ~ '%;"') | safe }}></div>
             </div>
           </td>
-          <td style="text-align: right; font-weight: 800; font-family: monospace;">{{ d.used_percent }}%</td>
+          <td class="mono" style="text-align: right; font-weight: 800;">{{ d.used_percent }}%</td>
           <td style="text-align: center;">
             {% if d.used_percent >= 90 %}
             <span class="badge-err">Crítico</span>
             {% elif d.used_percent >= 80 %}
             <span class="badge-warn">Atenção</span>
             {% else %}
-            <span class="badge-ok">Saudável</span>
+            <span class="badge-muted">Preliminar</span>
             {% endif %}
           </td>
         </tr>
@@ -669,55 +813,57 @@
   <!-- PILAR: MONITORAMENTO DE SUPORTE -->
   {% if data.show_glpi_tickets and data.glpi_summary %}
   {% set sec.num = sec.num + 1 %}
-  <div class="section-flow">
-    <div class="section-header">
-      <div class="section-title">{{ sec.num }}. Monitoramento de Suporte</div>
-      <div class="section-tag">Atendimentos &amp; Operação</div>
-    </div>
+  <div class="section-block">
+    <div class="section-heading">{{ sec.num }}. MONITORAMENTO DE SUPORTE E ATENDIMENTOS</div>
+    <div class="section-lead">Resumo operacional das solicitações técnicas registradas e concluídas via GLPI Service Desk.</div>
 
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Solicitações Abertas</div>
-        <div class="kpi-value">{{ data.glpi_summary.total_opened or 0 }}</div>
-        <div class="kpi-sub">Registradas na competência</div>
-      </div>
-      <div class="kpi-card emerald-top">
-        <div class="kpi-label">Solicitações Concluídas</div>
-        <div class="kpi-value emerald">{{ data.glpi_summary.total_resolved or 0 }}</div>
-        <div class="kpi-sub">Encerradas pela engenharia</div>
-      </div>
-      <div class="kpi-card sky-top">
-        <div class="kpi-label">SLA de Atendimento</div>
-        <div class="kpi-value emerald">{{ data.glpi_summary.sla_percent if data.glpi_summary.sla_percent is defined else 100 }}%</div>
-        <div class="kpi-sub">Cumprimento de prazos</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Parque Monitorado</div>
-        <div class="kpi-value">{{ (data.unified_assets or []) | length or (data.glpi_summary.inventory or {}).total_machines or 0 }}</div>
-        <div class="kpi-sub">Estações e servidores ativos</div>
-      </div>
-    </div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 34%;">MÉTRICA DE ATENDIMENTO</th>
+          <th style="width: 24%;">QUANTITATIVO / ÍNDICE</th>
+          <th style="width: 42%;">DESCRIÇÃO OPERACIONAL</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Solicitações Abertas</strong></td>
+          <td class="mono"><strong>{{ data.glpi_summary.total_opened or 0 }}</strong></td>
+          <td>Chamados registrados durante a competência {{ data.reference_month }}</td>
+        </tr>
+        <tr>
+          <td><strong>Solicitações Concluídas</strong></td>
+          <td class="mono"><strong style="color: #047857;">{{ data.glpi_summary.total_resolved or 0 }}</strong></td>
+          <td>Atendimentos solucionados e encerrados pela equipe técnica</td>
+        </tr>
+        <tr>
+          <td><strong>Cumprimento de SLA</strong></td>
+          <td class="mono"><strong style="color: #047857;">{{ data.glpi_summary.sla_percent if data.glpi_summary.sla_percent is defined else 100 }}%</strong></td>
+          <td>Conformidade com os prazos contratuais de atendimento</td>
+        </tr>
+      </tbody>
+    </table>
 
     {% if data.glpi_summary.recent_tickets %}
     <div class="sub-heading">Principais Atendimentos do Período</div>
     <table class="data-table">
       <thead>
         <tr>
-          <th style="width: 50px;">Ref.</th>
+          <th style="width: 52px;">Ref.</th>
           <th>Assunto / Solicitação</th>
           <th style="width: 120px;">Categoria</th>
           <th style="width: 68px;">Data</th>
           <th style="width: 72px; text-align: center;">SLA</th>
-          <th style="width: 90px;">Situação</th>
+          <th style="width: 88px;">Situação</th>
         </tr>
       </thead>
       <tbody>
         {% for t in data.glpi_summary.recent_tickets %}
         <tr>
-          <td><strong>#{{ t.id }}</strong></td>
+          <td class="mono"><strong>#{{ t.id }}</strong></td>
           <td>{{ t.title }}</td>
           <td>{{ t.category }}</td>
-          <td style="font-family: monospace;">{{ t.date }}</td>
+          <td class="mono">{{ t.date }}</td>
           <td style="text-align: center;">
             {% if t.sla_status == 'Excedido' %}
             <span class="badge-err">{{ t.sla_status }}</span>
@@ -733,7 +879,7 @@
       </tbody>
     </table>
     {% else %}
-    <div class="summary-card">
+    <div class="notice-box">
       Operação estável durante a competência {{ data.reference_month }}, sem incidentes críticos de suporte registrados.
     </div>
     {% endif %}
@@ -742,11 +888,10 @@
 
   <!-- PLANTÃO DO ÓBITO (QUANDO HABILITADO) -->
   {% if data.show_plantao_obito and data.plantao_obito %}
-  <div class="section-flow">
-    <div class="section-header">
-      <div class="section-title">Atendimentos Críticos — Plantão do Óbito</div>
-      <div class="section-tag">Registro de Plantão</div>
-    </div>
+  {% set sec.num = sec.num + 1 %}
+  <div class="section-block">
+    <div class="section-heading">{{ sec.num }}. ATENDIMENTOS CRÍTICOS — PLANTÃO DO ÓBITO</div>
+    <div class="section-lead">Registro auditável de acionamentos emergenciais em regime de plantão.</div>
     {% for item in data.plantao_obito %}
     <div class="obito-card">
       <div class="obito-header">
@@ -759,55 +904,69 @@
         <strong>Responsável:</strong> {{ item.technician }}
       </div>
       <div class="obito-validation">
-        <strong>Validação:</strong> {{ item.validation_text }}
+        <strong>Validação Técnica:</strong> {{ item.validation_text }}
       </div>
     </div>
     {% endfor %}
   </div>
   {% endif %}
 
-  <!-- PILAR: ADEQUAÇÃO AO PROVIMENTO CNJ -->
+  <!-- PILAR: ADEQUAÇÃO AO PROVIMENTO 243/2026 CNJ -->
   {% if data.show_provimento_cnj and data.provimento_cnj and data.provimento_cnj.has_project %}
   {% set sec.num = sec.num + 1 %}
-  <div class="section-flow">
-    <div class="section-header">
-      <div class="section-title">{{ sec.num }}. Adequação ao Provimento 243</div>
-      <div class="section-tag">Conformidade Normativa CNJ</div>
-    </div>
+  {% set cnj_pct = data.provimento_cnj.progress_percent or 0 %}
+  {% set raw_cnj_title = data.provimento_cnj.project_title or '' %}
+  {% set normalized_cnj_title = raw_cnj_title
+    | replace('Provimento 213/2026', 'Provimento 243/2026')
+    | replace('PROVIMENTO 213/2026', 'PROVIMENTO 243/2026')
+    | replace('Provimento 213', 'Provimento 243/2026')
+    | replace('PROVIMENTO 213', 'PROVIMENTO 243/2026')
+    | replace('provimento 213', 'Provimento 243/2026')
+  %}
+  <div class="section-block">
+    <div class="section-heading">{{ sec.num }}. ADEQUAÇÃO AO PROVIMENTO 243/2026 CNJ</div>
+    <div class="section-lead">Acompanhamento das etapas de conformidade normativa (Provimento 243/2026 CNJ) e segurança da informação (Ref. #{{ data.provimento_cnj.ticket_id }}).</div>
 
-    <div class="cnj-hero-box">
-      <div class="cnj-top">
-        <div>
-          <div style="font-size: 7pt; font-weight: 700; color: #64748b; text-transform: uppercase;">
-            Cronograma de Implementação Normativa • Ref. #{{ data.provimento_cnj.ticket_id }}
-          </div>
-          <div style="font-size: 10pt; font-weight: 800; color: #0f172a; margin-top: 2px;">
-            {{ data.provimento_cnj.project_title }}
-          </div>
-        </div>
-        <div class="cnj-percent-badge">{{ data.provimento_cnj.progress_percent }}%</div>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill" style="width: {{ data.provimento_cnj.progress_percent }}%;"></div>
-      </div>
-    </div>
+    <table class="meta-table">
+      <thead>
+        <tr>
+          <th style="width: 34%;">PROJETO NORMATIVO</th>
+          <th style="width: 66%;">EVOLUÇÃO CONSOLIDADA</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="meta-key">Escopo / Título:</td>
+          <td class="meta-val"><strong>{{ normalized_cnj_title }}</strong></td>
+        </tr>
+        <tr>
+          <td class="meta-key">Percentual Concluído:</td>
+          <td class="meta-val">
+            <strong class="mono" style="color: #0f2342;">{{ cnj_pct }}%</strong>
+            <div class="progress-track" style="margin-top: 4px;">
+              <div class="progress-fill" {{ ('style="width: ' ~ cnj_pct ~ '%;"') | safe }}></div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
 
     {% if data.provimento_cnj.tasks %}
     <table class="data-table">
       <thead>
         <tr>
-          <th style="width: 32px; text-align: center;">#</th>
+          <th style="width: 34px; text-align: center;">#</th>
           <th>Etapa / Entregável Normativo</th>
-          <th style="width: 72px; text-align: center;">Data</th>
+          <th style="width: 75px; text-align: center;">Data</th>
           <th style="width: 100px; text-align: center;">Situação</th>
         </tr>
       </thead>
       <tbody>
         {% for tk in data.provimento_cnj.tasks %}
         <tr>
-          <td style="text-align: center; font-family: monospace; color: #64748b;">{{ loop.index }}</td>
+          <td class="mono" style="text-align: center; color: #64748b;">{{ loop.index }}</td>
           <td>{{ tk.title }}</td>
-          <td style="text-align: center; font-family: monospace; font-weight: 700; color: #334155;">
+          <td class="mono" style="text-align: center; font-weight: 700; color: #334155;">
             {% if tk.completed %}
               {{ tk.completed_date or (tk.date[8:10] ~ '/' ~ tk.date[5:7] if tk.date and tk.date|length >= 10 else '—') }}
             {% else %}
@@ -831,27 +990,26 @@
 
   <!-- ANEXO: INVENTÁRIO CONSOLIDADO -->
   {% if data.show_glpi_inventory and data.unified_assets %}
-  <div class="section-flow">
-    <div class="section-header">
-      <div class="section-title">Anexo Técnico — Parque de Estações Monitoradas</div>
-      <div class="section-tag">{{ data.unified_assets | length }} Ativos</div>
-    </div>
+  {% set sec.num = sec.num + 1 %}
+  <div class="section-block">
+    <div class="section-heading">{{ sec.num }}. DETALHAMENTO TÉCNICO DO PARQUE DE ESTAÇÕES</div>
+    <div class="section-lead">Especificações consolidadas de hardware e status de proteção EDR dos {{ data.unified_assets | length }} ativos monitorados.</div>
 
     <table class="data-table">
       <thead>
         <tr>
-          <th style="width: 120px;">Estação</th>
-          <th style="width: 82px;">IP</th>
+          <th style="width: 122px;">Estação</th>
+          <th style="width: 84px;">Endereço IP</th>
           <th>Configuração de Hardware</th>
           <th style="width: 48px; text-align: center;">Bloq.</th>
-          <th style="width: 112px; text-align: center;">Status de Segurança</th>
+          <th style="width: 112px; text-align: center;">Status EDR</th>
         </tr>
       </thead>
       <tbody>
         {% for asset in data.unified_assets %}
         <tr>
           <td><strong>{{ asset.hostname }}</strong></td>
-          <td style="font-family: monospace;">{{ asset.ip }}</td>
+          <td class="mono">{{ asset.ip }}</td>
           <td>
             {% if asset.cpu != '-' or asset.ram != '-' %}
               <span>{{ asset.cpu if asset.cpu != '-' else 'Hardware padrão' }}</span>
@@ -860,7 +1018,7 @@
               <span class="badge-muted">Estação Monitorada</span>
             {% endif %}
           </td>
-          <td style="text-align: center; font-weight: 800; font-family: monospace;">{{ asset.blocked_count }}</td>
+          <td class="mono" style="text-align: center; font-weight: 800;">{{ asset.blocked_count }}</td>
           <td style="text-align: center;">
             {% if asset.is_protected %}
             <span class="badge-ok">{{ asset.remediation_status }}</span>
@@ -874,5 +1032,31 @@
     </table>
   </div>
   {% endif %}
+
+  <!-- CONCLUSÃO E DECLARAÇÃO DE CONFORMIDADE (PADRÃO LAUDO SOFTLANTI) -->
+  {% set sec.num = sec.num + 1 %}
+  <div class="section-block">
+    <div class="section-heading">{{ sec.num }}. CONCLUSÃO E DECLARAÇÃO DE CONFORMIDADE</div>
+    <p class="prose-paragraph">
+      Com base nas evidências técnicas coletadas diretamente das plataformas de gestão e segurança durante a competência <strong>{{ data.reference_month }}</strong>, atesta-se o acompanhamento contínuo da infraestrutura de Tecnologia da Informação de <strong>{{ data.client_name }}</strong> pela equipe da <strong>SoftlanTI</strong>, em conformidade com as boas práticas de governança, segurança da informação e privacidade previstas na <strong>LGPD (Lei nº 13.709/2018)</strong>.
+      {% if data.show_backups %}
+      Ressalva-se que os indicadores de backup via Zabbix constam neste documento em caráter ilustrativo até a conclusão da integração de extração de logs pelo fornecedor terceiro.
+      {% endif %}
+    </p>
+
+    <div class="compliance-box">
+      <div class="compliance-title">TERMO DE CONFORMIDADE TÉCNICA — AUDITORIA MENSAL DE TI (SOFTLANTI)</div>
+      <div class="compliance-body">
+        A <strong>SoftlanTI</strong> certifica que os dados de suporte, inventário e proteção cibernética apresentados no relatório <strong>{{ report_code }}</strong> foram consolidados a partir das ferramentas oficiais de monitoramento do ambiente, recebendo selo criptográfico de integridade <strong>SHA-256</strong> no ato de sua emissão para garantia de autenticidade e rastreabilidade.
+      </div>
+    </div>
+
+    <div class="signature-block">
+      <div class="signature-line">
+        <div class="signature-name">{{ generated_by }}</div>
+        <div class="signature-role">Responsável Técnico — Equipe SoftlanTI</div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

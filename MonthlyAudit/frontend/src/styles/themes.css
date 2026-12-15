@@ -1,0 +1,1343 @@
+/* ============================================================================
+   SOFTLAN TI — MONTHLY AUDIT | SISTEMA DE TEMAS 60-30-10 (OKLCH + WCAG 2.2 AA)
+   60% Fundo Neutro | 30% Cor de Apoio / Estrutura | 10% Acento de Ação
+   ============================================================================ */
+
+html {
+  scroll-padding-top: 5.5rem;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.theme-text-primary {
+  color: var(--text-primary) !important;
+}
+
+.theme-text-secondary {
+  color: var(--text-secondary) !important;
+}
+
+.theme-text-muted {
+  color: var(--text-muted) !important;
+}
+
+.theme-accent-text {
+  color: var(--accent-text, var(--accent)) !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sidebar-nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+/* ============================================================================
+1. SOFTLAN (60% Carvão Noite | 30% Ardósia Elevada | 10% Laranja Softlan)
+   ============================================================================ */
+:root,
+[data-theme="softlan"] {
+  color-scheme: dark;
+  --bg-canvas: oklch(0.155 0.014 256);
+  --bg-surface: oklch(0.205 0.017 256 / 0.90);
+  --bg-surface-strong: oklch(0.22 0.018 256);
+  --bg-elevated: oklch(0.255 0.019 256);
+  --bg-hover: oklch(0.29 0.022 256);
+
+  --text-primary: oklch(0.955 0.005 85);
+  --text-secondary: oklch(0.82 0.012 256);
+  --text-muted: oklch(0.72 0.014 256);
+
+  --border-subtle: oklch(0.98 0.005 256 / 0.09);
+  --border-strong: oklch(0.98 0.005 256 / 0.18);
+
+  --accent: oklch(0.67 0.20 42);
+  --accent-text: oklch(0.72 0.19 44);
+  --accent-bg: oklch(0.58 0.195 39);
+  --accent-fg: #ffffff;
+}
+
+[data-theme="softlan"] .theme-accent-bg {
+  background: var(--accent-bg) !important;
+  color: var(--accent-fg) !important;
+}
+
+/* ============================================================================
+2. LIQUID GLASS — Vidro Líquido Cristalino com Refração Ótica (0px Blur)
+   60% HeroShaderCanvas Neutro | 30% Lente Cristalina | 10% Realce Especular
+   ============================================================================ */
+[data-theme="liquid-glass"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0b0c0f;
+  --bg-surface: rgba(12, 14, 18, 0.22);
+  --bg-surface-strong: rgba(16, 18, 23, 0.92);
+  --bg-elevated: rgba(255, 255, 255, 0.06);
+  --bg-hover: rgba(255, 255, 255, 0.12);
+
+  --text-primary: #f8f9fa;
+  --text-secondary: #e2e5eb;
+  --text-muted: #b0b6c2;
+
+  --border-subtle: rgba(255, 255, 255, 0.26);
+  --border-strong: rgba(255, 255, 255, 0.52);
+
+  --accent: #e4e7ec;
+  --accent-text: #ffffff;
+  --accent-fg: #ffffff;
+}
+
+[data-theme="liquid-glass"] canvas[aria-hidden="true"] {
+  opacity: 0.96 !important;
+  filter: none !important;
+}
+
+/* Base Liquid Glass (Safari/Firefox fallback com blur mínimo 2px para não embaçar) */
+[data-theme="liquid-glass"] .squircle-card,
+[data-theme="liquid-glass"] .push-sidebar-surface {
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(12, 14, 18, 0.24) 36%,
+    rgba(12, 14, 18, 0.28) 68%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  backdrop-filter: blur(2.5px) saturate(165%) brightness(1.06) contrast(1.04);
+  -webkit-backdrop-filter: blur(2.5px) saturate(165%) brightness(1.06) contrast(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow:
+    inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.68),
+    inset 1.5px 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset -1.5px -1.5px 1.5px 0 rgba(255, 255, 255, 0.18),
+    0 20px 44px -18px rgba(0, 0, 0, 0.65);
+}
+
+[data-theme="liquid-glass"] .header-pill-dock,
+[data-theme="liquid-glass"] .header-utility-circle {
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(14, 16, 20, 0.24) 50%,
+    rgba(255, 255, 255, 0.10) 100%
+  );
+  backdrop-filter: blur(2px) saturate(165%) brightness(1.08) contrast(1.04);
+  -webkit-backdrop-filter: blur(2px) saturate(165%) brightness(1.08) contrast(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.78),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.22),
+    0 12px 26px -10px rgba(0, 0, 0, 0.56);
+}
+
+/* Motor SVG no Chromium: refração ótica real de passada única (0px blur, zero lag) */
+[data-theme="liquid-glass"][data-liquid-engine="svg"] .squircle-card,
+[data-theme="liquid-glass"][data-liquid-engine="svg"] .push-sidebar-surface {
+  backdrop-filter: url(#softlan-liquid-glass) brightness(1.05) contrast(1.04);
+  -webkit-backdrop-filter: url(#softlan-liquid-glass) brightness(1.05) contrast(1.04);
+}
+
+[data-theme="liquid-glass"][data-liquid-engine="svg"] .header-pill-dock,
+[data-theme="liquid-glass"][data-liquid-engine="svg"] .header-utility-circle {
+  backdrop-filter: url(#softlan-liquid-pill) brightness(1.08) contrast(1.04);
+  -webkit-backdrop-filter: url(#softlan-liquid-pill) brightness(1.08) contrast(1.04);
+}
+
+/* Camada interna sem backdrop-filter (evita empilhar vidro sobre vidro) */
+[data-theme="liquid-glass"] .theme-pill {
+  background: rgba(10, 12, 16, 0.42);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+[data-theme="liquid-glass"] .ui-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8f9fa !important;
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
+
+[data-theme="liquid-glass"] .ui-btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+[data-theme="liquid-glass"] .theme-accent-bg {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.12) 100%
+  ) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.24),
+    0 10px 26px -6px rgba(0, 0, 0, 0.58);
+}
+
+[data-theme="liquid-glass"] .ui-control,
+[data-theme="liquid-glass"] .theme-input {
+  background: rgba(10, 12, 16, 0.54);
+  color: #f8f9fa !important;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme="liquid-glass"] .squircle-card,
+  [data-theme="liquid-glass"] .push-sidebar-surface,
+  [data-theme="liquid-glass"] .header-pill-dock,
+  [data-theme="liquid-glass"] .header-utility-circle {
+    background: #16181d !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* ============================================================================
+3. CLAYMORPHISM — Color Grading Pastel Contemporâneo (Harmonia Triádica Suave)
+   60% Névoa Lavanda (#ECE8F4) | 30% Porcelana & Menta (#E3EFEA) | 10% Terracota Coral (#D65A47)
+   ============================================================================ */
+[data-theme="claymorphism"] {
+  color-scheme: light;
+  --bg-canvas: oklch(0.935 0.018 292);
+  --bg-surface: #f7f4fc;
+  --bg-surface-strong: #fbf9fe;
+  --bg-elevated: #e3efea;
+  --bg-hover: #d8e8e2;
+
+  --text-primary: oklch(0.22 0.032 292);
+  --text-secondary: oklch(0.36 0.028 292);
+  --text-muted: oklch(0.46 0.025 292);
+
+  --border-subtle: oklch(0.85 0.024 292);
+  --border-strong: oklch(0.75 0.032 292);
+
+  --accent: oklch(0.57 0.155 26);
+  --accent-text: oklch(0.49 0.16 25);
+  --accent-fg: #ffffff;
+}
+
+[data-theme="claymorphism"] body {
+  background:
+    radial-gradient(circle at 12% 10%, #f5e6e0 0%, transparent 44%),
+    radial-gradient(circle at 88% 18%, #dfeee8 0%, transparent 44%),
+    radial-gradient(circle at 50% 92%, #e6e0f5 0%, transparent 50%),
+    #ece8f4;
+}
+
+[data-theme="claymorphism"] .squircle-card,
+[data-theme="claymorphism"] .push-sidebar-surface {
+  background: linear-gradient(160deg, #faf8fe 0%, #f3effa 100%);
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 16px 34px -12px oklch(0.45 0.05 292 / 0.16),
+    inset 0 2px 5px rgba(255, 255, 255, 0.95);
+}
+
+[data-theme="claymorphism"] .theme-pill {
+  background: #e5f1ec;
+  border-radius: 18px;
+  border: 1px solid #d1e3dc;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.85);
+}
+
+[data-theme="claymorphism"] .ui-btn,
+[data-theme="claymorphism"] .header-utility-circle,
+[data-theme="claymorphism"] .header-pill-dock {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 10px 20px -6px oklch(0.42 0.06 292 / 0.22),
+    inset 0 -5px 8px oklch(0.55 0.05 292 / 0.16),
+    inset 0 4px 7px rgba(255, 255, 255, 0.94);
+}
+
+[data-theme="claymorphism"] .ui-btn-secondary,
+[data-theme="claymorphism"] .header-utility-circle,
+[data-theme="claymorphism"] .header-pill-dock {
+  background: #f4f0fb;
+  color: var(--text-primary) !important;
+}
+
+[data-theme="claymorphism"] .theme-accent-bg {
+  background: linear-gradient(180deg, #e06c58 0%, #cc513e 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 224, 218, 0.65);
+  box-shadow:
+    0 12px 22px -6px rgba(204, 81, 62, 0.42),
+    inset 0 -6px 10px rgba(145, 42, 28, 0.36),
+    inset 0 4px 8px rgba(255, 255, 255, 0.38);
+}
+
+[data-theme="claymorphism"] .ui-btn:active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    0 4px 10px -4px oklch(0.42 0.06 292 / 0.2),
+    inset 0 3px 6px oklch(0.42 0.06 292 / 0.22);
+}
+
+[data-theme="claymorphism"] .ui-control,
+[data-theme="claymorphism"] .theme-input {
+  background: #ffffff;
+  color: var(--text-primary) !important;
+  border-radius: 16px;
+  border: 1.5px solid #d7d0e8;
+  box-shadow: inset 0 2px 5px oklch(0.5 0.04 292 / 0.12);
+}
+
+/* ============================================================================
+4. NEO-BRUTALISM — Sistema Gráfico de Alto Contraste (WCAG AAA)
+   60% Creme Papel Gráfico (#FFFDF7) | 30% Amarelo Mostarda (#F59E0B) | 10% Verde Menta (#10B981)
+   ============================================================================ */
+[data-theme="brutalism"] {
+  color-scheme: light;
+  --bg-canvas: #fffdf7;
+  --bg-surface: #ffffff;
+  --bg-surface-strong: #ffffff;
+  --bg-elevated: #fef3c7;
+  --bg-hover: #fde68a;
+
+  --text-primary: #0a0a0a;
+  --text-secondary: #1c1917;
+  --text-muted: #44403c;
+
+  --border-subtle: #0a0a0a;
+  --border-strong: #0a0a0a;
+
+  --accent: #10b981;
+  --accent-text: #047857;
+  --accent-fg: #0a0a0a;
+}
+
+[data-theme="brutalism"] body {
+  background-color: #fffdf7;
+  background-image: radial-gradient(rgba(10, 10, 10, 0.14) 1.25px, transparent 1.25px);
+  background-size: 20px 20px;
+}
+
+[data-theme="brutalism"] .push-sidebar-surface {
+  background: #f59e0b !important;
+  color: #0a0a0a !important;
+  border: 3px solid #0a0a0a !important;
+  border-radius: 4px !important;
+  box-shadow: 5px 5px 0 0 #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .push-sidebar-surface .theme-accent-bg {
+  background: #10b981 !important;
+  color: #0a0a0a !important;
+  border: 2px solid #0a0a0a !important;
+  border-radius: 4px !important;
+  box-shadow: 3px 3px 0 0 #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .push-sidebar-surface .theme-accent-bg :is(span, svg) {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .squircle-card {
+  background: #ffffff !important;
+  border: 3px solid #0a0a0a !important;
+  border-radius: 4px !important;
+  box-shadow: 5px 5px 0 0 #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .theme-pill {
+  background: #fffdf7 !important;
+  border: 2px solid #0a0a0a !important;
+  border-radius: 2px !important;
+  color: #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .header-pill-dock,
+[data-theme="brutalism"] .header-utility-circle {
+  background: #ffffff !important;
+  border: 2.5px solid #0a0a0a !important;
+  border-radius: 2px !important;
+  box-shadow: 4px 4px 0 0 #0a0a0a !important;
+  color: #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .ui-btn {
+  border: 2.5px solid #0a0a0a !important;
+  border-radius: 2px !important;
+  box-shadow: 4px 4px 0 0 #0a0a0a !important;
+  font-weight: 800;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+[data-theme="brutalism"] .ui-btn-secondary {
+  background: #ffffff !important;
+  color: #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .ui-btn-secondary:hover:not(:disabled) {
+  background: #fef3c7 !important;
+}
+
+[data-theme="brutalism"] .theme-accent-bg {
+  background: #10b981 !important;
+  color: #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .ui-btn:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 0 #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .ui-btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 0 #0a0a0a !important;
+}
+
+[data-theme="brutalism"] .ui-control,
+[data-theme="brutalism"] .theme-input {
+  background: #ffffff !important;
+  color: #0a0a0a !important;
+  border: 2px solid #0a0a0a !important;
+  border-radius: 2px !important;
+}
+
+[data-theme="brutalism"] :focus-visible {
+  outline: 3px solid #047857 !important;
+  outline-offset: 4px !important;
+}
+
+@media (max-width: 767px) {
+  [data-theme="brutalism"] .squircle-card,
+  [data-theme="brutalism"] .push-sidebar-surface,
+  [data-theme="brutalism"] .ui-btn {
+    border-width: 2px !important;
+    box-shadow: 3px 3px 0 0 #0a0a0a !important;
+  }
+}
+
+/* ============================================================================
+5. NAVY PULSE — Conversão & Precisão Executiva
+   60% Branco Gelo (#F8F9FA) | 30% Azul Marinho (#1B263B) | 10% Laranja Vibrante (#FF6B00)
+   ============================================================================ */
+[data-theme="editorial-navy"] {
+  color-scheme: light;
+  --bg-canvas: #f8f9fa;
+  --bg-surface: #ffffff;
+  --bg-surface-strong: #ffffff;
+  --bg-elevated: #eef2f7;
+  --bg-hover: #e2e8f0;
+
+  --text-primary: #0f172a;
+  --text-secondary: #1b263b;
+  --text-muted: #475569;
+
+  --border-subtle: #dbe2ec;
+  --border-strong: #b8c4d4;
+
+  --accent: #ff6b00;
+  --accent-text: #c2410c;
+  --accent-fg: #ffffff;
+}
+
+[data-theme="editorial-navy"] .squircle-card {
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 24px -14px rgba(27, 38, 59, 0.14);
+}
+
+[data-theme="editorial-navy"] .push-sidebar-surface {
+  background: #1b263b !important;
+  color: #f8f9fa !important;
+  border: 1px solid #0f172a;
+  box-shadow: 0 14px 30px -14px rgba(27, 38, 59, 0.45);
+}
+
+[data-theme="editorial-navy"] .push-sidebar-surface :is(a, button, span, p, div, strong) {
+  color: #f8f9fa !important;
+}
+
+[data-theme="editorial-navy"] .push-sidebar-surface .theme-pill {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+[data-theme="editorial-navy"] .header-pill-dock,
+[data-theme="editorial-navy"] .header-utility-circle {
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary) !important;
+  box-shadow: 0 4px 12px -6px rgba(27, 38, 59, 0.14);
+}
+
+[data-theme="editorial-navy"] .theme-pill {
+  background: #eef2f7;
+  border: 1px solid var(--border-subtle);
+}
+
+[data-theme="editorial-navy"] .theme-accent-bg {
+  background: #ff6b00 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="editorial-navy"] .ui-btn-secondary {
+  background: #ffffff;
+  color: #1b263b !important;
+  border: 1px solid var(--border-strong);
+}
+
+[data-theme="editorial-navy"] .ui-control,
+[data-theme="editorial-navy"] .theme-input {
+  background: #ffffff;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+/* ============================================================================
+6. COBALT MINT — Tecnologia & B2B
+   60% Cinza Claro (#F1F5F9) | 30% Azul Royal (#1E40AF) | 10% Verde Menta (#10B981)
+   ============================================================================ */
+[data-theme="cobalt-mint"] {
+  color-scheme: light;
+  --bg-canvas: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-strong: #ffffff;
+  --bg-elevated: #e8eef7;
+  --bg-hover: #dce6f5;
+
+  --text-primary: #0f172a;
+  --text-secondary: #1e3a8a;
+  --text-muted: #475569;
+
+  --border-subtle: #d5dfec;
+  --border-strong: #b4c4dc;
+
+  --accent: #10b981;
+  --accent-text: #047857;
+  --accent-fg: #052e16;
+}
+
+[data-theme="cobalt-mint"] .squircle-card {
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 24px -14px rgba(30, 64, 175, 0.12);
+}
+
+[data-theme="cobalt-mint"] .push-sidebar-surface {
+  background: #1e40af !important;
+  color: #ffffff !important;
+  border: 1px solid #1e3a8a;
+  box-shadow: 0 14px 30px -14px rgba(30, 64, 175, 0.42);
+}
+
+[data-theme="cobalt-mint"] .push-sidebar-surface :is(a, button, span, p, div, strong) {
+  color: #ffffff !important;
+}
+
+[data-theme="cobalt-mint"] .push-sidebar-surface .theme-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+[data-theme="cobalt-mint"] .push-sidebar-surface .theme-accent-bg,
+[data-theme="cobalt-mint"] .push-sidebar-surface .theme-accent-bg :is(span, svg) {
+  background: #10b981 !important;
+  color: #052e16 !important;
+}
+
+[data-theme="cobalt-mint"] .header-pill-dock,
+[data-theme="cobalt-mint"] .header-utility-circle {
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary) !important;
+}
+
+[data-theme="cobalt-mint"] .theme-pill {
+  background: #e8eef7;
+  border: 1px solid var(--border-subtle);
+}
+
+[data-theme="cobalt-mint"] .theme-accent-bg {
+  background: #10b981 !important;
+  color: #052e16 !important;
+}
+
+[data-theme="cobalt-mint"] .ui-btn-secondary {
+  background: #ffffff;
+  color: #1e3a8a !important;
+  border: 1px solid var(--border-strong);
+}
+
+[data-theme="cobalt-mint"] .ui-control,
+[data-theme="cobalt-mint"] .theme-input {
+  background: #ffffff;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+/* ============================================================================
+7. OBSIDIAN GOLD — Luxo & Alto Padrão
+   60% Preto Fosco (#121212) | 30% Cinza Chumbo (#2A2A2A) | 10% Dourado (#D4AF37)
+   ============================================================================ */
+[data-theme="obsidian-gold"] {
+  color-scheme: dark;
+  --bg-canvas: #121212;
+  --bg-surface: rgba(30, 30, 30, 0.94);
+  --bg-surface-strong: #1e1e1e;
+  --bg-elevated: #2a2a2a;
+  --bg-hover: #363636;
+
+  --text-primary: #f7f4eb;
+  --text-secondary: #d8d2c2;
+  --text-muted: #a69f8f;
+
+  --border-subtle: rgba(212, 175, 55, 0.16);
+  --border-strong: rgba(212, 175, 55, 0.34);
+
+  --accent: #d4af37;
+  --accent-text: #e6c65c;
+  --accent-fg: #121212;
+}
+
+[data-theme="obsidian-gold"] .squircle-card,
+[data-theme="obsidian-gold"] .push-sidebar-surface {
+  background: linear-gradient(165deg, #222222 0%, #1a1a1a 100%);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    inset 0 1px 0 rgba(212, 175, 55, 0.14),
+    0 14px 32px -14px rgba(0, 0, 0, 0.78);
+}
+
+[data-theme="obsidian-gold"] .theme-pill {
+  background: #2a2a2a;
+  border: 1px solid rgba(212, 175, 55, 0.18);
+}
+
+[data-theme="obsidian-gold"] .theme-accent-bg {
+  background: linear-gradient(135deg, #e2c153 0%, #c9a227 100%) !important;
+  color: #121212 !important;
+  font-weight: 700;
+}
+
+[data-theme="obsidian-gold"] .ui-btn-secondary {
+  background: #2a2a2a;
+  color: #f7f4eb !important;
+  border: 1px solid var(--border-strong);
+}
+
+/* ============================================================================
+8. SAGE & TERRACOTTA — Calma & Bem-Estar
+   60% Bege Areia (#F5F5F0) | 30% Verde Sálvia (#4A6B5D) | 10% Terracota (#C86D51)
+   ============================================================================ */
+[data-theme="sage-terracotta"] {
+  color-scheme: light;
+  --bg-canvas: #f5f5f0;
+  --bg-surface: #fcfcf9;
+  --bg-surface-strong: #fcfcf9;
+  --bg-elevated: #e8ede9;
+  --bg-hover: #dce4de;
+
+  --text-primary: #1f2d27;
+  --text-secondary: #374c43;
+  --text-muted: #566b62;
+
+  --border-subtle: #d5ddd7;
+  --border-strong: #b6c4ba;
+
+  --accent: #c86d51;
+  --accent-text: #a54e34;
+  --accent-fg: #ffffff;
+}
+
+[data-theme="sage-terracotta"] .squircle-card {
+  background: #fcfcf9;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 22px -14px rgba(74, 107, 93, 0.14);
+}
+
+[data-theme="sage-terracotta"] .push-sidebar-surface {
+  background: #4a6b5d !important;
+  color: #f5f5f0 !important;
+  border: 1px solid #3b574b;
+  box-shadow: 0 14px 28px -14px rgba(74, 107, 93, 0.38);
+}
+
+[data-theme="sage-terracotta"] .push-sidebar-surface :is(a, button, span, p, div, strong) {
+  color: #f5f5f0 !important;
+}
+
+[data-theme="sage-terracotta"] .push-sidebar-surface .theme-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+[data-theme="sage-terracotta"] .header-pill-dock,
+[data-theme="sage-terracotta"] .header-utility-circle {
+  background: #fcfcf9;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary) !important;
+}
+
+[data-theme="sage-terracotta"] .theme-pill {
+  background: #e8ede9;
+  border: 1px solid var(--border-subtle);
+}
+
+[data-theme="sage-terracotta"] .theme-accent-bg {
+  background: #c86d51 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="sage-terracotta"] .ui-btn-secondary {
+  background: #fcfcf9;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+[data-theme="sage-terracotta"] .ui-control,
+[data-theme="sage-terracotta"] .theme-input {
+  background: #ffffff;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+/* ============================================================================
+9. CRIMSON AMBER — Energia & Alta Visibilidade
+   60% Creme (#FFFDF7) | 30% Vermelho Escuro (#9B1C1C) | 10% Amarelo Mostarda (#F59E0B)
+   ============================================================================ */
+[data-theme="crimson-amber"] {
+  color-scheme: light;
+  --bg-canvas: #fffdf7;
+  --bg-surface: #ffffff;
+  --bg-surface-strong: #ffffff;
+  --bg-elevated: #fef3c7;
+  --bg-hover: #fde68a;
+
+  --text-primary: #1f1412;
+  --text-secondary: #4a2520;
+  --text-muted: #6b423c;
+
+  --border-subtle: #ead8c8;
+  --border-strong: #d4b8a0;
+
+  --accent: #f59e0b;
+  --accent-text: #b45309;
+  --accent-fg: #1f1412;
+}
+
+[data-theme="crimson-amber"] .squircle-card {
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 22px -14px rgba(155, 28, 28, 0.14);
+}
+
+[data-theme="crimson-amber"] .push-sidebar-surface {
+  background: #9b1c1c !important;
+  color: #fffdf7 !important;
+  border: 1px solid #7f1d1d;
+  box-shadow: 0 14px 28px -14px rgba(155, 28, 28, 0.42);
+}
+
+[data-theme="crimson-amber"] .push-sidebar-surface :is(a, button, span, p, div, strong) {
+  color: #fffdf7 !important;
+}
+
+[data-theme="crimson-amber"] .push-sidebar-surface .theme-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+[data-theme="crimson-amber"] .push-sidebar-surface .theme-accent-bg,
+[data-theme="crimson-amber"] .push-sidebar-surface .theme-accent-bg :is(span, svg) {
+  background: #f59e0b !important;
+  color: #1f1412 !important;
+}
+
+[data-theme="crimson-amber"] .header-pill-dock,
+[data-theme="crimson-amber"] .header-utility-circle {
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary) !important;
+}
+
+[data-theme="crimson-amber"] .theme-pill {
+  background: #fef3c7;
+  border: 1px solid var(--border-subtle);
+}
+
+[data-theme="crimson-amber"] .theme-accent-bg {
+  background: #f59e0b !important;
+  color: #1f1412 !important;
+}
+
+[data-theme="crimson-amber"] .ui-btn-secondary {
+  background: #ffffff;
+  color: #7f1d1d !important;
+  border: 1px solid var(--border-strong);
+}
+
+[data-theme="crimson-amber"] .ui-control,
+[data-theme="crimson-amber"] .theme-input {
+  background: #ffffff;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+/* ============================================================================
+10. AMETHYST POP — Modernidade & Dinamismo Editorial
+    60% Branco Puro (#FFFFFF) | 30% Roxo Profundo (#4C1D95) | 10% Rosa Choque (#EC4899)
+    ============================================================================ */
+[data-theme="amethyst-magenta"] {
+  color-scheme: light;
+  --bg-canvas: #ffffff;
+  --bg-surface: #faf8ff;
+  --bg-surface-strong: #ffffff;
+  --bg-elevated: #f3e8ff;
+  --bg-hover: #e9d5ff;
+
+  --text-primary: #171128;
+  --text-secondary: #3b2667;
+  --text-muted: #5b4b7a;
+
+  --border-subtle: #e4d8f8;
+  --border-strong: #c8b2ee;
+
+  --accent: #ec4899;
+  --accent-text: #be185d;
+  --accent-fg: #ffffff;
+}
+
+[data-theme="amethyst-magenta"] .squircle-card {
+  background: #faf8ff;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 24px -14px rgba(76, 29, 149, 0.14);
+}
+
+[data-theme="amethyst-magenta"] .push-sidebar-surface {
+  background: #4c1d95 !important;
+  color: #ffffff !important;
+  border: 1px solid #3b0764;
+  box-shadow: 0 14px 30px -14px rgba(76, 29, 149, 0.44);
+}
+
+[data-theme="amethyst-magenta"] .push-sidebar-surface :is(a, button, span, p, div, strong) {
+  color: #ffffff !important;
+}
+
+[data-theme="amethyst-magenta"] .push-sidebar-surface .theme-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+[data-theme="amethyst-magenta"] .header-pill-dock,
+[data-theme="amethyst-magenta"] .header-utility-circle {
+  background: #faf8ff;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary) !important;
+}
+
+[data-theme="amethyst-magenta"] .theme-pill {
+  background: #f3e8ff;
+  border: 1px solid var(--border-subtle);
+}
+
+[data-theme="amethyst-magenta"] .theme-accent-bg {
+  background: #ec4899 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="amethyst-magenta"] .ui-btn-secondary {
+  background: #ffffff;
+  color: #4c1d95 !important;
+  border: 1px solid var(--border-strong);
+}
+
+[data-theme="amethyst-magenta"] .ui-control,
+[data-theme="amethyst-magenta"] .theme-input {
+  background: #ffffff;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+/* ============================================================================
+11. MINIMALISM — Intimista & Aconchegante (Referência Aesop / Kinfolk / Muji)
+    60% Linho Quente (#F3EDE2) | 30% Algodão & Areia (#E8DFD1) | 10% Âmbar Cedro (#7A4B31)
+    ============================================================================ */
+[data-theme="minimalism"] {
+  color-scheme: light;
+  --bg-canvas: #f3ede2;
+  --bg-surface: #faf7f1;
+  --bg-surface-strong: #faf7f1;
+  --bg-elevated: #e8dfd1;
+  --bg-hover: #dfd4c3;
+
+  --text-primary: #26201b;
+  --text-secondary: #4a3f36;
+  --text-muted: #66584c;
+
+  --border-subtle: #dcd1c0;
+  --border-strong: #c2b39d;
+
+  --accent: #7a4b31;
+  --accent-text: #7a4b31;
+  --accent-fg: #faf7f1;
+}
+
+[data-theme="minimalism"] .squircle-card {
+  background: #faf7f1;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: none !important;
+}
+
+[data-theme="minimalism"] .push-sidebar-surface {
+  background: #ede5d8;
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  box-shadow: none !important;
+}
+
+[data-theme="minimalism"] .header-pill-dock,
+[data-theme="minimalism"] .header-utility-circle {
+  background: #faf7f1;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme="minimalism"] .theme-pill {
+  background: #ede5d8;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+
+[data-theme="minimalism"] .theme-accent-bg {
+  background: #7a4b31 !important;
+  color: #faf7f1 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="minimalism"] .ui-btn-secondary {
+  background: #faf7f1;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+  box-shadow: none !important;
+}
+
+[data-theme="minimalism"] .ui-control,
+[data-theme="minimalism"] .theme-input {
+  background: #fcfaf6;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+
+/* ============================================================================
+12. LIGHT — Claro Confortável Sem Exposição Alta (Ref. Claude Light / Notion)
+    60% Marfim Fosco (#EFECE6) | 30% Papel Suave (#FAF8F4) | 10% Safira Contida (#2454B5)
+    ============================================================================ */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #efece6;
+  --bg-surface: #faf8f4;
+  --bg-surface-strong: #faf8f4;
+  --bg-elevated: #e5e0d7;
+  --bg-hover: #dad4c9;
+
+  --text-primary: #1c1917;
+  --text-secondary: #3f3a36;
+  --text-muted: #57524c;
+
+  --border-subtle: #d5cfc4;
+  --border-strong: #bab2a4;
+
+  --accent: #2454b5;
+  --accent-text: #1d469a;
+  --accent-fg: #ffffff;
+}
+
+[data-theme="light"] .squircle-card,
+[data-theme="light"] .push-sidebar-surface {
+  background: #faf8f4;
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    0 1px 2px rgba(28, 25, 23, 0.05),
+    0 8px 20px -12px rgba(28, 25, 23, 0.10);
+}
+
+[data-theme="light"] .header-pill-dock,
+[data-theme="light"] .header-utility-circle {
+  background: #faf8f4;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary) !important;
+  box-shadow: 0 3px 10px -6px rgba(28, 25, 23, 0.12);
+}
+
+[data-theme="light"] .theme-pill {
+  background: #ebe6dd;
+  border: 1px solid var(--border-subtle);
+}
+
+[data-theme="light"] .theme-accent-bg {
+  background: #2454b5 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .ui-btn-secondary {
+  background: #faf8f4;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+[data-theme="light"] .ui-control,
+[data-theme="light"] .theme-input {
+  background: #ffffff;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+/* ============================================================================
+13. DARK — Escuro Preciso (Referência Linear / Raycast)
+    60% Grafite Noite (#0D0F14) | 30% Ardósia (#161922) | 10% Índigo Linear (#5E6AD2)
+    ============================================================================ */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0d0f14;
+  --bg-surface: rgba(22, 25, 34, 0.94);
+  --bg-surface-strong: #161922;
+  --bg-elevated: #1f2430;
+  --bg-hover: #272d3c;
+
+  --text-primary: #ededf0;
+  --text-secondary: #b9becb;
+  --text-muted: #8c93a5;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --accent: #5e6ad2;
+  --accent-text: #8691f5;
+  --accent-fg: #ffffff;
+}
+
+[data-theme="dark"] .squircle-card,
+[data-theme="dark"] .push-sidebar-surface {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 12px 30px -14px rgba(0, 0, 0, 0.70);
+}
+
+[data-theme="dark"] .theme-accent-bg {
+  background: #5e6ad2 !important;
+  color: #ffffff !important;
+}
+
+/* ============================================================================
+   BLINDAGEM GLOBAL DE LEGIBILIDADE NOS TEMAS CLAROS
+   ============================================================================ */
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  ) {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  :is(body, main, header, footer, button, input, select, textarea, .theme-nav-inactive, .ui-btn-menu) {
+  color: var(--text-primary);
+}
+
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  .theme-accent-bg {
+  color: var(--accent-fg) !important;
+}
+
+/* Protege o palco escuro do vídeo do servidor contra as regras dos temas claros */
+.server-tour-stage .tour-dark-btn {
+  color: #ffffff !important;
+}
+
+.server-tour-stage .tour-light-btn {
+  color: #0f172a !important;
+}
+
+/* Atenua apenas o shader WebGL de fundo, sem afetar o canvas do tour do servidor */
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  canvas[aria-hidden="true"]:not([data-tour-canvas="true"]) {
+  opacity: 0.05;
+}
+
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  :is(.text-emerald-300, .text-emerald-400, .text-emerald-500) {
+  color: #046c4e !important;
+}
+
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  :is(.text-sky-300, .text-sky-400) {
+  color: #075985 !important;
+}
+
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  :is(.text-amber-200, .text-amber-300, .text-amber-400) {
+  color: #92400e !important;
+}
+
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  :is(.text-violet-300, .text-violet-400, .text-purple-400) {
+  color: #5b21b6 !important;
+}
+
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  :is(.text-rose-300, .text-red-400) {
+  color: #991b1b !important;
+}
+
+:is(
+    [data-theme="light"],
+    [data-theme="minimalism"],
+    [data-theme="claymorphism"],
+    [data-theme="brutalism"],
+    [data-theme="editorial-navy"],
+    [data-theme="cobalt-mint"],
+    [data-theme="sage-terracotta"],
+    [data-theme="crimson-amber"],
+    [data-theme="amethyst-magenta"]
+  )
+  :is(.bg-black\/20, .bg-black\/25, .bg-black\/30) {
+  background-color: rgba(28, 25, 23, 0.07) !important;
+}
+
+/* ============================================================================
+   UTILIDADES DE MICRO-INTERAÇÃO PORTFÓLIO & CIRCUITO DE SERVIÇOS (GPU-ONLY)
+   ============================================================================ */
+.editorial-media-shell {
+  transform-style: preserve-3d;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    box-shadow 280ms ease;
+  will-change: transform;
+}
+
+.editorial-media-shell:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.42);
+}
+
+.hotspot-pulse-ring {
+  animation: softlanHotspotPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes softlanHotspotPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.pipeline-dash-flow {
+  stroke-dasharray: 6 6;
+  animation: softlanPipelineDash 1.6s linear infinite;
+}
+
+@keyframes softlanPipelineDash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.circuit-beam-packet {
+  stroke-dasharray: 22 100;
+  stroke-dashoffset: 122;
+  animation: softlanCircuitPacket 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.circuit-beam-packet-downstream {
+  stroke-dasharray: 22 100;
+  stroke-dashoffset: 122;
+  animation: softlanCircuitPacket 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation-delay: 0.42s;
+}
+
+.circuit-beam-idle {
+  stroke-dasharray: 10 112;
+  stroke-dashoffset: 122;
+  animation: softlanCircuitPacket 3.6s linear infinite;
+}
+
+@keyframes softlanCircuitPacket {
+  from {
+    stroke-dashoffset: 122;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.circuit-hub-ring {
+  animation: softlanCircuitRing 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes softlanCircuitRing {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.55;
+  }
+  75% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+
+/* ============================================================================
+   PREFERÊNCIAS DE ACESSIBILIDADE DO SISTEMA
+   ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .editorial-media-shell,
+  .hotspot-pulse-ring,
+  .pipeline-dash-flow,
+  .circuit-beam-packet,
+  .circuit-beam-packet-downstream,
+  .circuit-beam-idle,
+  .circuit-hub-ring {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  [data-theme="brutalism"] .ui-btn:hover,
+  [data-theme="brutalism"] .ui-btn:active,
+  [data-theme="claymorphism"] .ui-btn:active {
+    transform: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .squircle-card,
+  .push-sidebar-surface,
+  .ui-btn,
+  .ui-control {
+    border: 1px solid CanvasText !important;
+  }
+}

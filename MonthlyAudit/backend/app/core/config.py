@@ -1,3 +1,4 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_ADMIN_EMAILS = {
@@ -10,7 +11,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     APP_ENV: str = "development"
-    DEV_MOCK_MODE: bool = False
     DOMAIN: str = "localhost"
     SECRET_KEY: str
     ALLOWED_GOOGLE_DOMAIN: str = "softlanti.com.br"
@@ -36,6 +36,15 @@ class Settings(BaseSettings):
     ZABBIX_USER: str = ""
     ZABBIX_PASSWORD: str = ""
     ZABBIX_BACKUP_GROUP: str = "LogsBackups"
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.APP_ENV.strip().lower() == "production":
+            if len(self.SECRET_KEY.strip()) < 32:
+                raise ValueError(
+                    "Em produção (APP_ENV=production), SECRET_KEY deve ter ao menos 32 caracteres."
+                )
+        return self
 
     @property
     def root_admin_set(self) -> set[str]:

@@ -1,54 +1,79 @@
-// frontend/src/hooks/useSmoothScroll.ts
-import { useEffect } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useEffect, useState } from "react";
 import Lenis from "lenis";
+import {
+  loadFxPreferences,
+  subscribeFxPreferences,
+  type FxPreferences,
+} from "../lib/fxPrefs";
 
-gsap.registerPlugin(ScrollTrigger);
+function isInsideScrollableContainer(node: Element | null): boolean {
+  let el: Element | null = node;
+  while (el && el !== document.body && el !== document.documentElement) {
+    if (
+      el.hasAttribute("data-lenis-prevent") ||
+      el.hasAttribute("data-lenis-prevent-wheel") ||
+      el.getAttribute("aria-modal") === "true" ||
+      el.getAttribute("role") === "dialog" ||
+      el.getAttribute("role") === "listbox" ||
+      el.getAttribute("role") === "menu"
+    ) {
+      return true;
+    }
+
+    const style = window.getComputedStyle(el);
+    const overflowY = style.overflowY;
+    if (
+      (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") &&
+      el.scrollHeight > el.clientHeight + 1
+    ) {
+      return true;
+    }
+
+    el = el.parentElement;
+  }
+  return false;
+}
 
 export function useSmoothScroll(enabled = true) {
+  const [prefs, setPrefs] = useState<FxPreferences>(() => loadFxPreferences());
+
   useEffect(() => {
-    if (!enabled) return;
+    return subscribeFxPreferences(setPrefs);
+  }, []);
 
-    const mm = gsap.matchMedia();
+  useEffect(() => {
+    if (!enabled || !prefs.smoothScroll) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
 
-    mm.add(
-      {
-        isDesktop: "(min-width: 1024px)",
-        reduceMotion: "(prefers-reduced-motion: reduce)",
-      },
-      (context) => {
-        const isDesktop = context.conditions?.isDesktop ?? false;
-        const reduceMotion = context.conditions?.reduceMotion ?? false;
+    const lenis = new Lenis({
+      lerp: 0.085,
+      wheelMultiplier: 1,
+      smoothWheel: true,
+      prevent: (node) => isInsideScrollableContainer(node),
+    });
 
-        if (reduceMotion || !isDesktop || ScrollTrigger.isTouch) {
-          return;
-        }
+    const win = window as Window & { __softlanLenis?: Lenis };
+    win.__softlanLenis = lenis;
 
-        const lenis = new Lenis({
-          autoRaf: false,
-          duration: 1.05,
-          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        });
-
-        lenis.on("scroll", ScrollTrigger.update);
-
-        const tick = (time: number) => {
-          lenis.raf(time * 1000);
-        };
-
-        gsap.ticker.add(tick);
-        gsap.ticker.lagSmoothing(0);
-
-        return () => {
-          gsap.ticker.remove(tick);
-          lenis.destroy();
-        };
-      }
-    );
+    let rafId = 0;
+    const raf = (time: number) => {
+      lenis.raf(time);
+      rafId = window.requestAnimationFrame(raf);
+    };
+    rafId = window.requestAnimationFrame(raf);
 
     return () => {
-      mm.revert();
+      window.cancelAnimationFrame(rafId);
+      lenis.destroy();
+      if (win.__softlanLenis === lenis) {
+        delete win.__softlanLenis;
+      }
     };
-  }, [enabled]);
+  }, [enabled, prefs.smoothScroll]);
 }
