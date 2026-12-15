@@ -10,6 +10,8 @@ import {
   Send,
   ShieldCheck,
   Smartphone,
+  Trash2,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { api } from "../../../lib/api";
@@ -34,6 +36,13 @@ interface Props {
   onRefreshDigisac: () => Promise<void>;
   onNavigateTab: (tab: string) => void;
   onToast: (type: "success" | "error" | "info", message: string) => void;
+}
+
+function parsePhonesInput(raw: string): string[] {
+  return raw
+    .split(/[,;\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 export const WhatsAppTab: React.FC<Props> = ({
@@ -107,17 +116,6 @@ export const WhatsAppTab: React.FC<Props> = ({
     }
   }, [whatsappTemplates, digisacStatus, messageText, selectedServiceId]);
 
-  useEffect(() => {
-    if (sourceMode === "history" && selectedHistoryId) {
-      const h = history.find((item) => item.id === Number(selectedHistoryId));
-      const cm = clients.find((c) => c.id === h?.client_mapping_id);
-      setCustomPhones(cm?.client_account?.whatsapp_numbers || []);
-    } else if (sourceMode === "collect" && selectedClientId) {
-      const cm = clients.find((c) => c.id === Number(selectedClientId));
-      setCustomPhones(cm?.client_account?.whatsapp_numbers || []);
-    }
-  }, [sourceMode, selectedHistoryId, selectedClientId, history, clients]);
-
   const activeClientForPreview = useMemo(() => {
     if (sourceMode === "history" && selectedHistoryId) {
       const h = history.find((item) => item.id === Number(selectedHistoryId));
@@ -129,19 +127,29 @@ export const WhatsAppTab: React.FC<Props> = ({
     return null;
   }, [sourceMode, selectedHistoryId, selectedClientId, history, clients]);
 
+  const holderPhones = useMemo(
+    () => activeClientForPreview?.client_account?.whatsapp_numbers || [],
+    [activeClientForPreview]
+  );
+
   const activeHistoryItem = useMemo(
     () => (selectedHistoryId ? history.find((h) => h.id === Number(selectedHistoryId)) || null : null),
     [selectedHistoryId, history]
   );
 
   const resolvedPreview = useMemo(() => {
-    const cName = activeHistoryItem?.client_display_name || activeClientForPreview?.display_name || "Cliente Exemplo";
+    const cName =
+      activeHistoryItem?.client_display_name ||
+      activeClientForPreview?.display_name ||
+      "Cliente Exemplo";
     const hName =
       activeHistoryItem?.holder_name ||
       activeClientForPreview?.client_account?.holder_name ||
       cName;
     const comp = activeHistoryItem?.reference_month || referenceMonth || "2026-11";
-    const hashStr = activeHistoryItem?.sha256_hash ? activeHistoryItem.sha256_hash.slice(0, 16) : "AUTO-SHA256";
+    const hashStr = activeHistoryItem?.sha256_hash
+      ? activeHistoryItem.sha256_hash.slice(0, 16)
+      : "AUTO-SHA256";
 
     return (messageText || "")
       .replaceAll("{titular}", hName)
@@ -150,13 +158,29 @@ export const WhatsAppTab: React.FC<Props> = ({
       .replaceAll("{hash}", hashStr);
   }, [messageText, activeHistoryItem, activeClientForPreview, referenceMonth]);
 
+  const addPhonesFromInput = () => {
+    const parsed = parsePhonesInput(phoneInput);
+    if (parsed.length === 0) return;
+    setCustomPhones((prev) => Array.from(new Set([...prev, ...parsed])));
+    setPhoneInput("");
+  };
+
   const handleSingleDispatch = async () => {
     if (!digisacStatus?.configured) {
       onToast("error", "Configure o Token do Digisac na aba Admin antes de disparar.");
       return;
     }
-    if (customPhones.length === 0) {
-      onToast("error", "Adicione pelo menos um número de WhatsApp.");
+
+    const pendingFromInput = parsePhonesInput(phoneInput);
+    const effectivePhones = Array.from(new Set([...customPhones, ...pendingFromInput]));
+
+    if (pendingFromInput.length > 0) {
+      setCustomPhones(effectivePhones);
+      setPhoneInput("");
+    }
+
+    if (effectivePhones.length === 0) {
+      onToast("error", "Informe pelo menos um número de WhatsApp de destino.");
       return;
     }
 
@@ -169,7 +193,7 @@ export const WhatsAppTab: React.FC<Props> = ({
           return;
         }
         await api.post(`/audit/history/${selectedHistoryId}/send-whatsapp`, {
-          phones: customPhones,
+          phones: effectivePhones,
           message_text: messageText,
           whatsapp_template_id: selectedWhatsappTplId || null,
           service_id: selectedServiceId || null,
@@ -183,7 +207,7 @@ export const WhatsAppTab: React.FC<Props> = ({
         await api.post("/whatsapp/send-collect", {
           client_mapping_id: Number(selectedClientId),
           reference_month: referenceMonth,
-          phones: customPhones,
+          phones: effectivePhones,
           message_text: messageText,
           whatsapp_template_id: selectedWhatsappTplId || null,
           report_template_id: selectedReportTplId || null,
@@ -272,6 +296,11 @@ export const WhatsAppTab: React.FC<Props> = ({
 
   const sentCount = useMemo(() => logs.filter((l) => l.status === "sent").length, [logs]);
   const errorCount = useMemo(() => logs.filter((l) => l.status === "error").length, [logs]);
+
+  const effectiveTargetCount = useMemo(
+    () => new Set([...customPhones, ...parsePhonesInput(phoneInput)]).size,
+    [customPhones, phoneInput]
+  );
 
   return (
     <div className="space-y-6">
@@ -501,53 +530,86 @@ export const WhatsAppTab: React.FC<Props> = ({
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-                Números de WhatsApp de Destino
-              </label>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {customPhones.map((ph) => (
-                  <span
-                    key={ph}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                  >
-                    <Smartphone className="w-3.5 h-3.5" />
-                    {ph}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                  Números de WhatsApp de Destino (envia somente para os listados abaixo)
+                </label>
+                <div className="flex items-center gap-2">
+                  {holderPhones.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setCustomPhones((prev) => prev.filter((p) => p !== ph))}
-                      className="ml-1 text-emerald-200 hover:text-rose-300"
+                      onClick={() =>
+                        setCustomPhones((prev) => Array.from(new Set([...prev, ...holderPhones])))
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 hover:underline cursor-pointer"
                     >
-                      ×
+                      <UserPlus className="w-3.5 h-3.5" />
+                      Preencher do titular ({holderPhones.length})
                     </button>
-                  </span>
-                ))}
+                  )}
+                  {customPhones.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomPhones([])}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-400 hover:underline cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Limpar
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {customPhones.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {customPhones.map((ph) => {
+                    const isHolderNumber = holderPhones.includes(ph);
+                    return (
+                      <span
+                        key={ph}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs border ${
+                          isHolderNumber
+                            ? "bg-amber-500/15 text-amber-200 border-amber-500/35"
+                            : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                        }`}
+                      >
+                        <Smartphone className="w-3.5 h-3.5" />
+                        <span>{ph}</span>
+                        <span className="text-[10px] opacity-80">
+                          ({isHolderNumber ? "Titular" : "Avulso"})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCustomPhones((prev) => prev.filter((p) => p !== ph))}
+                          className="ml-1 hover:text-rose-300 cursor-pointer"
+                          aria-label={`Remover ${ph}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="Adicionar telefone avulso: (41) 99988-7766"
+                  placeholder="Digite qualquer número: (41) 99988-7766 (ou vários separados por vírgula)"
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      if (phoneInput.trim()) {
-                        setCustomPhones((prev) => [...new Set([...prev, phoneInput.trim()])]);
-                        setPhoneInput("");
-                      }
+                      addPhonesFromInput();
                     }
                   }}
                   className="flex-1 px-3.5 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)]"
                 />
                 <button
                   type="button"
-                  onClick={() => {
-                    if (phoneInput.trim()) {
-                      setCustomPhones((prev) => [...new Set([...prev, phoneInput.trim()])]);
-                      setPhoneInput("");
-                    }
-                  }}
+                  onClick={addPhonesFromInput}
                   className="ui-btn px-4 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-medium text-[var(--text-primary)]"
                 >
                   Incluir
@@ -614,7 +676,7 @@ export const WhatsAppTab: React.FC<Props> = ({
             <button
               type="button"
               onClick={handleSingleDispatch}
-              disabled={sendingSingle || !digisacStatus?.configured}
+              disabled={sendingSingle || !digisacStatus?.configured || effectiveTargetCount === 0}
               className="ui-btn w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40"
             >
               {sendingSingle ? (
@@ -625,7 +687,9 @@ export const WhatsAppTab: React.FC<Props> = ({
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  Enviar Relatório PDF via WhatsApp
+                  {effectiveTargetCount > 0
+                    ? `Enviar Relatório PDF para ${effectiveTargetCount} número(s)`
+                    : "Informe um número para enviar"}
                 </>
               )}
             </button>
@@ -655,7 +719,7 @@ export const WhatsAppTab: React.FC<Props> = ({
               <p className="font-semibold text-[var(--text-primary)]">Regras ativas neste disparo:</p>
               <ul className="list-disc pl-4 space-y-1">
                 <li><strong>Sem abertura de ticket:</strong> flag <code>dontOpenTicket: true</code> ativa na API Digisac.</li>
-                <li><strong>Personalização automática:</strong> placeholders substituídos pelos dados reais do titular.</li>
+                <li><strong>Destinatário explícito:</strong> o envio avulso dispara apenas para os números listados acima (sem envio oculto ao titular).</li>
                 <li><strong>Auditoria registrada:</strong> log completo salvo com ID da mensagem Digisac.</li>
               </ul>
             </div>

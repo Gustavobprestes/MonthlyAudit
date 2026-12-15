@@ -17,11 +17,11 @@ import {
   Menu,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sun,
   User as UserIcon,
   UserCog,
 } from "lucide-react";
-import { InteractiveBackgroundSwitch } from "../../../components/InteractiveBackgroundSwitch";
 import { WhatsAppIcon } from "../../../components/SoftlanSystemIcons";
 import { inputPopoverVariants } from "../../../lib/motion";
 import type {
@@ -38,15 +38,16 @@ interface DashboardHeaderProps {
   user: UserProfile;
   isAdmin: boolean;
   theme: AppTheme;
-  interactiveBg: boolean;
+  interactiveBg?: boolean;
   clients: ClientMapping[];
   historyCount: number;
   referenceMonth: string;
   gmail: GmailStatus | null;
   digisacStatus: DigisacStatus | null;
   onThemeChange: (nextTheme: AppTheme) => void;
-  onInteractiveBgChange: (nextEnabled: boolean) => void;
+  onInteractiveBgChange?: (nextEnabled: boolean) => void;
   onNavigate: (target: DashboardTabKey) => void;
+  onOpenPreferences: () => void;
   onSelectClientForAudit: (clientId: string) => void;
   onOpenMobileSidebar: () => void;
   onLogout: () => void;
@@ -60,15 +61,14 @@ export function DashboardHeader({
   user,
   isAdmin,
   theme,
-  interactiveBg,
   clients,
   historyCount,
   referenceMonth,
   gmail,
   digisacStatus,
   onThemeChange,
-  onInteractiveBgChange,
   onNavigate,
+  onOpenPreferences,
   onSelectClientForAudit,
   onOpenMobileSidebar,
   onLogout,
@@ -320,7 +320,10 @@ export function DashboardHeader({
                   Tema visual
                 </div>
 
-                <div className="space-y-1 max-h-60 overflow-y-auto overscroll-contain pr-0.5">
+                <div
+                  data-lenis-prevent
+                  className="space-y-1 max-h-64 overflow-y-auto overscroll-contain pr-0.5"
+                >
                   {THEMES.map((item) => {
                     const selected = item.value === theme;
                     return (
@@ -368,11 +371,6 @@ export function DashboardHeader({
                     );
                   })}
                 </div>
-
-                <InteractiveBackgroundSwitch
-                  enabled={interactiveBg}
-                  onChange={onInteractiveBgChange}
-                />
               </motion.div>
             )}
           </AnimatePresence>
@@ -397,6 +395,7 @@ export function DashboardHeader({
           <AnimatePresence>
             {bellMenuOpen && (
               <motion.div
+                data-lenis-prevent
                 variants={inputPopoverVariants}
                 initial="initial"
                 animate="animate"
@@ -482,6 +481,7 @@ export function DashboardHeader({
           <AnimatePresence>
             {accountMenuOpen && (
               <motion.div
+                data-lenis-prevent
                 variants={inputPopoverVariants}
                 initial="initial"
                 animate="animate"
@@ -514,6 +514,18 @@ export function DashboardHeader({
                     </div>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onOpenPreferences();
+                  }}
+                  className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
+                >
+                  <SlidersHorizontal className="w-4 h-4 theme-accent-text shrink-0" />
+                  Preferências visuais
+                </button>
 
                 <button
                   type="button"

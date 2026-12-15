@@ -27,8 +27,44 @@ export const THEMES: {
   {
     value: "brutalism",
     label: "Neo-Brutalism",
-    sublabel: "Creme, Lavanda & Coral Rígido",
-    swatches: ["#FAF0CA", "#DDD6FE", "#FF5E5B"],
+    sublabel: "Creme, Mostarda & Menta Rígido",
+    swatches: ["#FFFDF7", "#F59E0B", "#10B981"],
+  },
+  {
+    value: "editorial-navy",
+    label: "Navy Pulse",
+    sublabel: "Branco Gelo, Azul Marinho & Laranja",
+    swatches: ["#F8F9FA", "#1B263B", "#FF6B00"],
+  },
+  {
+    value: "cobalt-mint",
+    label: "Cobalt Mint",
+    sublabel: "Cinza Claro, Azul Royal & Verde Menta",
+    swatches: ["#F1F5F9", "#1E40AF", "#10B981"],
+  },
+  {
+    value: "obsidian-gold",
+    label: "Obsidian Gold",
+    sublabel: "Preto Fosco, Chumbo & Dourado",
+    swatches: ["#121212", "#2A2A2A", "#D4AF37"],
+  },
+  {
+    value: "sage-terracotta",
+    label: "Sage & Terracotta",
+    sublabel: "Bege Areia, Verde Sálvia & Terracota",
+    swatches: ["#F5F5F0", "#4A6B5D", "#C86D51"],
+  },
+  {
+    value: "crimson-amber",
+    label: "Crimson Amber",
+    sublabel: "Creme, Carmim & Âmbar",
+    swatches: ["#FFFDF7", "#9B1C1C", "#F59E0B"],
+  },
+  {
+    value: "amethyst-magenta",
+    label: "Amethyst Pop",
+    sublabel: "Branco Puro, Roxo Profundo & Magenta",
+    swatches: ["#FFFFFF", "#4C1D95", "#EC4899"],
   },
   {
     value: "minimalism",

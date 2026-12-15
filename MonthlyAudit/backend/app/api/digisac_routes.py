@@ -1,8 +1,10 @@
 import asyncio
+import ipaddress
 import logging
 import random
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -93,38 +95,38 @@ class WhatsappTemplateRead(BaseModel):
 
 
 class SendWhatsappFromHistoryRequest(_StrictModel):
-    phones: list[str] = Field(..., min_length=1)
+    phones: list[str] = Field(..., min_length=1, max_length=25)
     message_text: Optional[str] = Field(default=None, max_length=4000)
     whatsapp_template_id: Optional[int] = None
-    service_id: Optional[str] = None
+    service_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class SendWhatsappCollectRequest(_StrictModel):
     client_mapping_id: int
-    reference_month: str
-    phones: list[str] = Field(default_factory=list)
+    reference_month: str = Field(..., pattern=r"^\d{4}-\d{2}$")
+    phones: list[str] = Field(default_factory=list, max_length=25)
     message_text: Optional[str] = Field(default=None, max_length=4000)
     whatsapp_template_id: Optional[int] = None
     report_template_id: Optional[int] = None
     letterhead_id: Optional[int] = None
-    service_id: Optional[str] = None
+    service_id: Optional[str] = Field(default=None, max_length=128)
     save_to_history: bool = True
 
 
 class BatchWhatsappItem(_StrictModel):
     client_mapping_id: int
     history_report_id: Optional[int] = None
-    phones: list[str] = Field(default_factory=list)
+    phones: list[str] = Field(default_factory=list, max_length=25)
 
 
 class SendWhatsappBatchRequest(_StrictModel):
     items: list[BatchWhatsappItem] = Field(..., min_length=1, max_length=150)
-    reference_month: str
+    reference_month: str = Field(..., pattern=r"^\d{4}-\d{2}$")
     message_text: Optional[str] = Field(default=None, max_length=4000)
     whatsapp_template_id: Optional[int] = None
     report_template_id: Optional[int] = None
     letterhead_id: Optional[int] = None
-    service_id: Optional[str] = None
+    service_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class WhatsappDispatchLogRead(BaseModel):
@@ -148,11 +150,38 @@ class WhatsappDispatchLogRead(BaseModel):
 
 
 class AccountWhatsappUpdate(_StrictModel):
-    whatsapp_numbers: list[str] = Field(default_factory=list)
+    whatsapp_numbers: list[str] = Field(default_factory=list, max_length=25)
 
 
 def _user_email(user: dict) -> str:
     return str(user.get("sub") or user.get("email") or "system@softlanti.com.br")
+
+
+def _validate_digisac_base_url(raw_url: str) -> str:
+    """Valida a URL base do Digisac exigindo HTTPS e bloqueando hosts internos/privados (anti-SSRF)."""
+    cleaned = str(raw_url or "").strip()
+    parsed = urlparse(cleaned)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise HTTPException(
+            status_code=400,
+            detail="A URL do Digisac deve usar HTTPS válido (ex.: https://suaempresa.digisac.co).",
+        )
+    host = parsed.hostname.lower()
+    if host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or host.endswith(".local"):
+        raise HTTPException(
+            status_code=400,
+            detail="Host interno não permitido para a URL do Digisac.",
+        )
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise HTTPException(
+                status_code=400,
+                detail="Endereço IP privado ou reservado não permitido.",
+            )
+    except ValueError:
+        pass
+    return cleaned
 
 
 def _sanitize_phone_list(raw_phones: list[str]) -> list[str]:
@@ -248,7 +277,7 @@ async def _collect_and_render_pdf(
     generated_by: str,
     save_to_history: bool = True,
 ) -> tuple[bytes, str, Optional[int]]:
-    service_jwt = create_session_jwt({"email": generated_by, "name": generated_by}, role="admin")
+    service_jwt = create_session_jwt({"email": generated_by, "name": generated_by}, role="user")
     async with httpx.AsyncClient(timeout=120.0) as http_client:
         collect_resp = await http_client.get(
             f"http://127.0.0.1:8000/api/v1/audit/collect/{client.id}",
@@ -256,9 +285,13 @@ async def _collect_and_render_pdf(
             cookies={"softlan_session": service_jwt},
         )
         if collect_resp.status_code != 200:
+            logger.error(
+                "Falha na coleta interna para client_id=%s status=%s",
+                client.id,
+                collect_resp.status_code,
+            )
             raise RuntimeError(
-                f"Falha ao coletar telemetria do cliente {client.display_name} "
-                f"(HTTP {collect_resp.status_code}): {collect_resp.text[:250]}"
+                f"Falha ao coletar telemetria do cliente {client.display_name}."
             )
         audit_payload = collect_resp.json()
 
@@ -341,15 +374,17 @@ async def update_digisac_config(
     admin_user: dict = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    safe_base_url = _validate_digisac_base_url(payload.base_url)
     await save_digisac_credentials(
         db,
-        base_url=payload.base_url,
+        base_url=safe_base_url,
         api_token=payload.api_token,
         default_service_id=payload.default_service_id,
         default_service_name=payload.default_service_name,
         is_enabled=payload.is_enabled,
         updated_by_email=_user_email(admin_user),
     )
+    logger.info("AUDIT_EVENT action=update_digisac_config enabled=%s", payload.is_enabled)
     return await get_digisac_config(admin_user, db)
 
 
@@ -360,7 +395,8 @@ async def test_digisac_connection(
     db: AsyncSession = Depends(get_db),
 ):
     creds = await get_effective_digisac_credentials(db)
-    base_url = (payload.base_url if payload else None) or creds["raw_url"]
+    raw_url = (payload.base_url if payload else None) or creds["raw_url"]
+    base_url = _validate_digisac_base_url(raw_url)
     token = (payload.api_token.strip() if payload and payload.api_token else None) or creds["api_token"]
 
     if not token:
@@ -378,9 +414,13 @@ async def test_digisac_connection(
             message=f"Conexão validada com sucesso! {len(services)} canal(is) localizado(s) no Digisac.",
             services=[DigisacServiceItem(**s) for s in services],
         )
-    except Exception as exc:
-        logger.warning("Falha no teste de conexão Digisac: %s", exc)
-        return DigisacTestResult(ok=False, message=f"Falha ao conectar no Digisac: {exc}", services=[])
+    except Exception:
+        logger.exception("Falha no teste de conexão Digisac")
+        return DigisacTestResult(
+            ok=False,
+            message="Não foi possível conectar ao Digisac. Verifique a URL HTTPS e o Token informados.",
+            services=[],
+        )
 
 
 @digisac_router.get("/digisac/status")
@@ -399,8 +439,8 @@ async def get_digisac_status(
                 default_service_id=creds["default_service_id"],
             )
             services = await client.list_services()
-        except Exception as exc:
-            logger.warning("Erro ao listar conexões Digisac: %s", exc)
+        except Exception:
+            logger.warning("Erro ao listar conexões Digisac")
 
     return {
         "configured": configured,
@@ -629,6 +669,7 @@ async def send_history_report_whatsapp(
             )
             results.append({"phone": phone, "status": "sent", "message_id": send_res.get("message_id")})
         except Exception as exc:
+            logger.exception("Falha no envio WhatsApp (history_id=%s)", hist.id)
             db.add(
                 WhatsappDispatchLog(
                     client_mapping_id=cm.id if cm else None,
@@ -642,13 +683,21 @@ async def send_history_report_whatsapp(
                     trigger_source="manual",
                     dispatched_by_email=sender_email,
                     status="error",
-                    error_detail=str(exc),
+                    error_detail=str(exc)[:500],
                 )
             )
             await db.commit()
-            raise HTTPException(status_code=502, detail=f"Erro ao enviar via Digisac para {phone}: {exc}")
+            raise HTTPException(
+                status_code=502,
+                detail="Não foi possível concluir o envio via Digisac. Verifique a conexão e tente novamente.",
+            )
 
     await db.commit()
+    logger.info(
+        "AUDIT_EVENT action=send_whatsapp_history history_id=%s recipients_count=%s",
+        hist.id,
+        len(results),
+    )
     return {"status": "sent", "results": results}
 
 
@@ -671,24 +720,30 @@ async def send_whatsapp_collect(
         raise HTTPException(status_code=404, detail="Ecossistema não encontrado.")
 
     holder = await _find_holder_for_client(db, client)
-    raw_phones = payload.phones or (list(holder.whatsapp_numbers or []) if holder else [])
-    phones = _sanitize_phone_list(raw_phones)
+    phones = _sanitize_phone_list(payload.phones)
     if not phones:
         raise HTTPException(
             status_code=400,
-            detail="Nenhum número de WhatsApp informado ou cadastrado no Titular deste cliente.",
+            detail="Informe explicitamente pelo menos um número de WhatsApp de destino.",
         )
 
     sender_email = _user_email(current_user)
-    pdf_bytes, sha256_hash, hist_id = await _collect_and_render_pdf(
-        db,
-        client=client,
-        reference_month=payload.reference_month,
-        report_template_id=payload.report_template_id,
-        letterhead_id=payload.letterhead_id,
-        generated_by=sender_email,
-        save_to_history=payload.save_to_history,
-    )
+    try:
+        pdf_bytes, sha256_hash, hist_id = await _collect_and_render_pdf(
+            db,
+            client=client,
+            reference_month=payload.reference_month,
+            report_template_id=payload.report_template_id,
+            letterhead_id=payload.letterhead_id,
+            generated_by=sender_email,
+            save_to_history=payload.save_to_history,
+        )
+    except Exception:
+        logger.exception("Falha ao gerar PDF para envio WhatsApp (client_id=%s)", client.id)
+        raise HTTPException(
+            status_code=502,
+            detail="Não foi possível coletar os dados e gerar o PDF agora. Tente novamente.",
+        )
 
     holder_name = holder.holder_name if holder else client.display_name
     safe_slug = "".join(c if c.isalnum() else "_" for c in client.display_name)
@@ -741,6 +796,7 @@ async def send_whatsapp_collect(
             )
             results.append({"phone": phone, "status": "sent", "message_id": send_res.get("message_id")})
         except Exception as exc:
+            logger.exception("Falha no envio WhatsApp direto (client_id=%s)", client.id)
             db.add(
                 WhatsappDispatchLog(
                     client_mapping_id=client.id,
@@ -754,13 +810,22 @@ async def send_whatsapp_collect(
                     trigger_source="manual",
                     dispatched_by_email=sender_email,
                     status="error",
-                    error_detail=str(exc),
+                    error_detail=str(exc)[:500],
                 )
             )
             await db.commit()
-            raise HTTPException(status_code=502, detail=f"Erro ao enviar via Digisac para {phone}: {exc}")
+            raise HTTPException(
+                status_code=502,
+                detail="Não foi possível concluir o envio via Digisac. Verifique a conexão e tente novamente.",
+            )
 
     await db.commit()
+    logger.info(
+        "AUDIT_EVENT action=send_whatsapp_collect client_id=%s month=%s recipients_count=%s",
+        client.id,
+        payload.reference_month,
+        len(results),
+    )
     return {"status": "sent", "history_report_id": hist_id, "results": results}
 
 
@@ -882,6 +947,7 @@ async def _run_batch_whatsapp_background(
                             )
                         )
                     except Exception as p_exc:
+                        logger.exception("Falha em item de lote WhatsApp (client_id=%s)", client.id)
                         db.add(
                             WhatsappDispatchLog(
                                 client_mapping_id=client.id,
@@ -895,12 +961,12 @@ async def _run_batch_whatsapp_background(
                                 trigger_source="batch",
                                 dispatched_by_email=dispatched_by_email,
                                 status="error",
-                                error_detail=str(p_exc),
+                                error_detail=str(p_exc)[:500],
                             )
                         )
                 await db.commit()
-            except Exception as item_exc:
-                logger.exception("Erro no item de lote WhatsApp (client_id=%s): %s", item.client_mapping_id, item_exc)
+            except Exception:
+                logger.exception("Erro no item de lote WhatsApp (client_id=%s)", item.client_mapping_id)
                 await db.rollback()
 
 
@@ -919,6 +985,7 @@ async def send_whatsapp_batch(
         )
 
     background_tasks.add_task(_run_batch_whatsapp_background, payload, _user_email(current_user))
+    logger.info("AUDIT_EVENT action=queue_whatsapp_batch total_items=%s", len(payload.items))
     return {
         "status": "queued",
         "total_items": len(payload.items),

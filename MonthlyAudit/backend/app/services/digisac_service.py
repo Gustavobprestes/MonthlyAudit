@@ -5,8 +5,8 @@ import os
 import re
 from typing import Any, Optional
 
-from cryptography.fernet import Fernet, InvalidToken
 import httpx
+from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,24 +31,36 @@ def _env_or_setting(key: str, default: str = "") -> str:
     return os.getenv(key, default)
 
 
-def _get_fernet() -> Fernet:
+def _get_legacy_fernet() -> Fernet:
     digest = hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest()
     return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def _get_primary_fernet() -> Fernet:
+    """Usa TOKEN_ENCRYPTION_KEY dedicada quando configurada (separação de chaves Art. 46 LGPD)."""
+    raw_key = getattr(settings, "TOKEN_ENCRYPTION_KEY", "").strip()
+    if raw_key:
+        return Fernet(raw_key.encode("utf-8"))
+    return _get_legacy_fernet()
 
 
 def encrypt_secret(plain_text: str) -> str:
     if not plain_text:
         return ""
-    return _get_fernet().encrypt(plain_text.encode("utf-8")).decode("ascii")
+    return _get_primary_fernet().encrypt(plain_text.encode("utf-8")).decode("ascii")
 
 
 def decrypt_secret(cipher_text: str) -> str:
     if not cipher_text:
         return ""
+    raw = cipher_text.encode("ascii")
     try:
-        return _get_fernet().decrypt(cipher_text.encode("ascii")).decode("utf-8")
+        return _get_primary_fernet().decrypt(raw).decode("utf-8")
     except (InvalidToken, Exception):
-        return ""
+        try:
+            return _get_legacy_fernet().decrypt(raw).decode("utf-8")
+        except (InvalidToken, Exception):
+            return ""
 
 
 def normalize_br_phone(raw_phone: str) -> str:
@@ -267,8 +279,7 @@ class DigisacClient:
                 return str(f_items[0]["id"])
 
         raise RuntimeError(
-            f"Não foi possível localizar ou criar contato no Digisac para {phone_digits} "
-            f"(HTTP {create_resp.status_code}: {create_resp.text[:200]})."
+            f"Não foi possível localizar ou criar contato no Digisac (HTTP {create_resp.status_code})."
         )
 
     async def send_pdf_message(
@@ -295,6 +306,7 @@ class DigisacClient:
                 raise RuntimeError("Nenhuma conexão WhatsApp encontrada na instância Digisac.")
             resolved_service_id = services[0]["id"]
 
+        safe_filename = re.sub(r"[^a-zA-Z0-9._-]", "_", str(pdf_filename or "relatorio.pdf"))[:120]
         b64_pdf = base64.b64encode(pdf_bytes).decode("ascii")
 
         async with httpx.AsyncClient(timeout=45.0) as client:
@@ -314,14 +326,14 @@ class DigisacClient:
                 "file": {
                     "base64": b64_pdf,
                     "mimetype": "application/pdf",
-                    "name": pdf_filename,
+                    "name": safe_filename,
                 },
             }
 
             resp = await client.post(f"{self.base_url}/messages", headers=self._headers(), json=msg_payload)
             if resp.status_code not in (200, 201):
                 raise RuntimeError(
-                    f"Digisac recusou o envio (HTTP {resp.status_code}): {resp.text[:300]}"
+                    f"Digisac recusou o envio (HTTP {resp.status_code})."
                 )
 
             data = resp.json() if resp.content else {}

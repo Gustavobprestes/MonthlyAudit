@@ -1,13 +1,20 @@
 from datetime import datetime
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class GoogleLoginRequest(BaseModel):
-    credential: str = Field(..., min_length=20)
+class StrictInputModel(BaseModel):
+    """Bloqueia campos extras não declarados (proteção contra Mass Assignment / BOPLA)."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
-class UserRoleUpdate(BaseModel):
+class GoogleLoginRequest(StrictInputModel):
+    credential: str = Field(..., min_length=20, max_length=8192)
+
+
+class UserRoleUpdate(StrictInputModel):
     role: Literal["admin", "user"]
 
 
@@ -19,35 +26,57 @@ class UserAccountOut(BaseModel):
     role: str
     is_env_locked: bool = False
     last_login: datetime | None = None
+    terms_accepted_at: datetime | None = None
+    terms_version: str | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
-class ClientAccountCreate(BaseModel):
+
+class TermsAcceptanceRequest(StrictInputModel):
+    terms_version: str = Field(..., min_length=3, max_length=32)
+    acknowledged: Literal[True]
+
+
+class LgpdRetentionPurgeRequest(StrictInputModel):
+    retention_months: int = Field(24, ge=6, le=120)
+
+
+class SecurityAuditLogOut(BaseModel):
+    id: int
+    actor_email: str
+    actor_role: str
+    action: str
+    resource_type: str | None = None
+    resource_id: str | None = None
+    details: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class ClientAccountCreate(StrictInputModel):
     registry_class: str = Field("Classe 1", min_length=2, max_length=150)
     registry_type: str | None = Field(None, max_length=180)
     holder_name: str = Field(..., min_length=2, max_length=255)
-    legal_name: str | None = None
-    document_number: str | None = None
-    cns_code: str | None = None
-    address: str | None = None
-    emails: list[str] = Field(default_factory=list)
-    whatsapp_numbers: list[str] = Field(default_factory=list)
+    legal_name: str | None = Field(None, max_length=255)
+    document_number: str | None = Field(None, max_length=40)
+    cns_code: str | None = Field(None, max_length=40)
+    address: str | None = Field(None, max_length=500)
+    emails: list[str] = Field(default_factory=list, max_length=25)
+    whatsapp_numbers: list[str] = Field(default_factory=list, max_length=25)
     glpi_entity_id: int | None = None
     source_ticket_id: int | None = None
     client_mapping_id: int | None = None
 
 
-class ClientAccountUpdate(BaseModel):
-    registry_class: str | None = None
+class ClientAccountUpdate(StrictInputModel):
+    registry_class: str | None = Field(None, min_length=2, max_length=150)
     registry_type: str | None = Field(None, max_length=180)
-    holder_name: str | None = None
-    legal_name: str | None = None
-    document_number: str | None = None
-    cns_code: str | None = None
-    address: str | None = None
-    emails: list[str] | None = None
-    whatsapp_numbers: list[str] | None = None
+    holder_name: str | None = Field(None, min_length=2, max_length=255)
+    legal_name: str | None = Field(None, max_length=255)
+    document_number: str | None = Field(None, max_length=40)
+    cns_code: str | None = Field(None, max_length=40)
+    address: str | None = Field(None, max_length=500)
+    emails: list[str] | None = Field(None, max_length=25)
+    whatsapp_numbers: list[str] | None = Field(None, max_length=25)
     glpi_entity_id: int | None = None
     source_ticket_id: int | None = None
     client_mapping_id: int | None = None
@@ -69,27 +98,45 @@ class ClientAccountOut(BaseModel):
     created_by: str | None = None
     created_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
-class ClientMappingCreate(BaseModel):
-    glpi_entity_id: int
+
+class ClientMappingCreate(StrictInputModel):
+    glpi_entity_id: int = Field(..., ge=0)
     display_name: str = Field(..., min_length=2, max_length=255)
+    bitdefender_company_id: str | None = Field(None, max_length=120)
+    zabbix_host_slug: str | None = Field(None, max_length=180)
+    is_cartorio: bool = False
+    client_account_id: int | None = None
+
+
+class ClientMappingOut(BaseModel):
+    id: int
+    glpi_entity_id: int
+    display_name: str
     bitdefender_company_id: str | None = None
     zabbix_host_slug: str | None = None
     is_cartorio: bool = False
     client_account_id: int | None = None
 
-
-class ClientMappingOut(ClientMappingCreate):
-    id: int
-
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
-class ReportTemplateCreate(BaseModel):
+class ReportTemplateCreate(StrictInputModel):
     name: str = Field(..., min_length=2, max_length=150)
+    show_glpi_tickets: bool = True
+    show_glpi_inventory: bool = True
+    show_provimento_cnj: bool = True
+    show_plantao_obito: bool = True
+    show_bitdefender: bool = True
+    show_backups: bool = True
+    letterhead_id: int | None = None
+    default_executive_summary: str = Field("", max_length=5000)
+
+
+class ReportTemplateOut(BaseModel):
+    id: int
+    name: str
     show_glpi_tickets: bool = True
     show_glpi_inventory: bool = True
     show_provimento_cnj: bool = True
@@ -99,46 +146,43 @@ class ReportTemplateCreate(BaseModel):
     letterhead_id: int | None = None
     default_executive_summary: str = ""
 
-
-class ReportTemplateOut(ReportTemplateCreate):
-    id: int
-
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class EditableAuditPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     client_mapping_id: int
-    client_name: str
+    client_name: str = Field(..., min_length=1, max_length=255)
     reference_month: str = Field(..., pattern=r"^\d{4}-\d{2}$")
-    template_name: str = "Padrão Completo Softlan TI"
+    template_name: str = Field("Padrão Completo Softlan TI", max_length=180)
     show_glpi_tickets: bool = True
     show_glpi_inventory: bool = True
     show_provimento_cnj: bool = True
     show_plantao_obito: bool = True
     show_bitdefender: bool = True
     show_backups: bool = True
-    executive_summary: str = ""
-    glpi_summary: dict[str, Any] = {}
+    executive_summary: str = Field("", max_length=8000)
+    glpi_summary: dict[str, Any] = Field(default_factory=dict)
     provimento_cnj: dict[str, Any] | None = None
-    plantao_obito: list[dict[str, Any]] = []
+    plantao_obito: list[dict[str, Any]] = Field(default_factory=list)
     bitdefender_summary: dict[str, Any] | None = None
     backup_summary: dict[str, Any] | None = None
-    unified_assets: list[dict[str, Any]] = []
+    unified_assets: list[dict[str, Any]] = Field(default_factory=list)
     letterhead_id: int | None = None
 
 
-class SignatureCardUpdate(BaseModel):
-    image_data: str = Field(..., min_length=30)
+class SignatureCardUpdate(StrictInputModel):
+    image_data: str = Field(..., min_length=30, max_length=2_800_000)
 
 
-class ScheduledEmailJobCreate(BaseModel):
+class ScheduledEmailJobCreate(StrictInputModel):
     client_mapping_id: int
     template_id: int | None = None
-    recipients: str = Field(..., min_length=5)
-    cc_recipients: str | None = None
+    recipients: str | list[str] = ""
+    cc_recipients: str | list[str] | None = None
     subject: str = Field(..., min_length=3, max_length=255)
-    body: str = Field(..., min_length=3)
+    body: str = Field(..., min_length=3, max_length=10000)
     day_of_month: int = Field(1, ge=1, le=28)
     send_hour: int = Field(8, ge=0, le=23)
     send_minute: int = Field(0, ge=0, le=59)
@@ -147,15 +191,18 @@ class ScheduledEmailJobCreate(BaseModel):
     include_signature_card: bool = True
     history_report_id: int | None = None
     letterhead_id: int | None = None
+    dispatch_channel: Literal["email", "whatsapp", "both"] = "email"
+    whatsapp_recipients: list[str] = Field(default_factory=list, max_length=25)
+    whatsapp_template_id: int | None = None
 
 
-class ScheduledEmailJobUpdate(BaseModel):
+class ScheduledEmailJobUpdate(StrictInputModel):
     client_mapping_id: int | None = None
     template_id: int | None = None
-    recipients: str | None = None
-    cc_recipients: str | None = None
-    subject: str | None = None
-    body: str | None = None
+    recipients: str | list[str] | None = None
+    cc_recipients: str | list[str] | None = None
+    subject: str | None = Field(None, min_length=3, max_length=255)
+    body: str | None = Field(None, min_length=3, max_length=10000)
     day_of_month: int | None = Field(None, ge=1, le=28)
     send_hour: int | None = Field(None, ge=0, le=23)
     send_minute: int | None = Field(None, ge=0, le=59)
@@ -164,6 +211,9 @@ class ScheduledEmailJobUpdate(BaseModel):
     include_signature_card: bool | None = None
     history_report_id: int | None = None
     letterhead_id: int | None = None
+    dispatch_channel: Literal["email", "whatsapp", "both"] | None = None
+    whatsapp_recipients: list[str] | None = Field(None, max_length=25)
+    whatsapp_template_id: int | None = None
 
 
 class ScheduledEmailJobOut(BaseModel):
@@ -187,22 +237,25 @@ class ScheduledEmailJobOut(BaseModel):
     created_at: datetime | None = None
     history_report_id: int | None = None
     letterhead_id: int | None = None
+    dispatch_channel: str = "email"
+    whatsapp_recipients: list[str] = Field(default_factory=list)
+    whatsapp_template_id: int | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
-class SendHistoryEmailRequest(BaseModel):
-    recipients: str = Field(..., min_length=5)
-    cc_recipients: str | None = None
+class SendHistoryEmailRequest(StrictInputModel):
+    recipients: str | list[str]
+    cc_recipients: str | list[str] | None = None
     subject: str = Field(..., min_length=3, max_length=255)
-    body: str = Field(..., min_length=3)
+    body: str = Field(..., min_length=3, max_length=10000)
     include_signature_card: bool = True
+    include_signature: bool | None = None
 
 
-class PdfLetterheadCreate(BaseModel):
+class PdfLetterheadCreate(StrictInputModel):
     name: str = Field(..., min_length=2, max_length=150)
-    image_data: str = Field(..., min_length=30)
+    image_data: str = Field(..., min_length=30, max_length=6_000_000)
     margin_top_mm: int = Field(34, ge=10, le=80)
     margin_bottom_mm: int = Field(24, ge=10, le=60)
     hide_default_header: bool = True

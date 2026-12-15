@@ -7,7 +7,13 @@ export type AppTheme =
   | "brutalism"
   | "minimalism"
   | "light"
-  | "dark";
+  | "dark"
+  | "editorial-navy"
+  | "cobalt-mint"
+  | "obsidian-gold"
+  | "sage-terracotta"
+  | "crimson-amber"
+  | "amethyst-magenta";
 
 export type DashboardTabKey =
   | "home"
@@ -27,6 +33,9 @@ export interface UserProfile {
   name: string;
   picture?: string | null;
   role: UserRole;
+  terms_accepted?: boolean;
+  terms_version?: string;
+  terms_accepted_at?: string | null;
 }
 
 export interface UserAccount {
@@ -38,6 +47,8 @@ export interface UserAccount {
   is_active: boolean;
   gmail_connected_email: string | null;
   has_signature: boolean;
+  terms_accepted_at?: string | null;
+  terms_version?: string | null;
 }
 
 export interface ManagedUser {
@@ -51,10 +62,37 @@ export interface ManagedUser {
 
 export interface GmailStatus {
   connected: boolean;
+  status_warning?: string | null;
   email: string | null;
   connected_at?: string | null;
   has_signature_card?: boolean;
   signature_card_data?: string | null;
+}
+
+export interface SecurityAuditLogItem {
+  id: number;
+  actor_email: string;
+  actor_role: string;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface LgpdRetentionPurgeResult {
+  purged: boolean;
+  retention_months: number;
+  cutoff_iso: string;
+  deleted_history: number;
+  deleted_whatsapp_logs: number;
+  deleted_audit_logs: number;
+}
+
+export interface LgpdAnonymizeResult {
+  anonymized: boolean;
+  account_id: number;
+  scrubbed_whatsapp_logs: number;
 }
 
 export interface DigisacServiceItem {

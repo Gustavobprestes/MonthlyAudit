@@ -11,6 +11,7 @@ import {
   LogOut,
   Mail,
   MoreHorizontal,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { SoftlanBrand } from "../../../components/SoftlanBrand";
@@ -31,6 +32,7 @@ interface DashboardSidebarProps {
   onToggleExpanded: (next: boolean) => void;
   onCloseMobile: () => void;
   onNavigate: (target: DashboardTabKey) => void;
+  onOpenPreferences: () => void;
   onLogout: () => void;
 }
 
@@ -69,6 +71,7 @@ export function DashboardSidebar({
   onToggleExpanded,
   onCloseMobile,
   onNavigate,
+  onOpenPreferences,
   onLogout,
 }: DashboardSidebarProps) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -315,6 +318,19 @@ export function DashboardSidebar({
                     : "left-[calc(100%+12px)] bottom-0 w-56"
                 } rounded-2xl border shadow-2xl p-2 space-y-1 z-50`}
               >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    if (isMobile) onCloseMobile();
+                    onOpenPreferences();
+                  }}
+                  className="ui-btn ui-btn-sm ui-btn-menu theme-nav-inactive"
+                >
+                  <SlidersHorizontal className="w-4 h-4 theme-accent-text shrink-0" />
+                  Preferências visuais
+                </button>
+
                 <button
                   type="button"
                   onClick={onLogout}

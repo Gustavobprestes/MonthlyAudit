@@ -1,12 +1,43 @@
 import hashlib
+import logging
 import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
+
 from jinja2 import Environment, FileSystemLoader
-from weasyprint import HTML
+from weasyprint import HTML, default_url_fetcher
+
+logger = logging.getLogger(__name__)
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
+TEMPLATES_DIR_RESOLVED = TEMPLATES_DIR.resolve()
+
+ALLOWED_DATA_IMAGE_PREFIXES = (
+    "data:image/png;base64,",
+    "data:image/jpeg;base64,",
+    "data:image/jpg;base64,",
+    "data:image/webp;base64,",
+)
+
+
+def _safe_url_fetcher(url: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Bloqueia SSRF e leitura de arquivos fora de TEMPLATES_DIR no WeasyPrint (fail-closed)."""
+    if url.startswith(ALLOWED_DATA_IMAGE_PREFIXES):
+        return default_url_fetcher(url, *args, **kwargs)
+
+    parsed = urlparse(url)
+    if parsed.scheme == "file":
+        target_path = Path(unquote(parsed.path)).resolve()
+        try:
+            if target_path.is_relative_to(TEMPLATES_DIR_RESOLVED):
+                return default_url_fetcher(url, *args, **kwargs)
+        except ValueError:
+            pass
+
+    logger.warning("WeasyPrint bloqueou acesso a recurso não permitido: scheme=%s", parsed.scheme)
+    raise ValueError("Recurso externo ou caminho não autorizado bloqueado na geração do PDF.")
 
 
 def _sanitize_cnj_title(raw_title: str, client_name: str = "") -> str:
@@ -79,6 +110,10 @@ def generate_softlan_audit_pdf(
         letterhead=letterhead,
     )
 
-    pdf_bytes = HTML(string=html_str, base_url=str(TEMPLATES_DIR)).write_pdf()
+    pdf_bytes = HTML(
+        string=html_str,
+        base_url=str(TEMPLATES_DIR),
+        url_fetcher=_safe_url_fetcher,
+    ).write_pdf()
     sha256_hash = hashlib.sha256(pdf_bytes).hexdigest()
     return pdf_bytes, sha256_hash

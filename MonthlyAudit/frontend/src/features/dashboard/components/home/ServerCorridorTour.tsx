@@ -1,20 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import React, { useCallback, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowDown,
   ArrowRight,
   CalendarClock,
+  CheckCircle2,
+  Circle,
+  Database,
   FileText,
   History,
-  Pause,
-  Play,
+  Send,
+  ShieldCheck,
 } from "lucide-react";
 import { WhatsAppIcon } from "../../../../components/SoftlanSystemIcons";
+import { SOFTLAN_EASE } from "../../../../lib/motion";
 import type { DashboardTabKey } from "../../../../types/audit";
-
-gsap.registerPlugin(ScrollTrigger);
 
 interface ServerCorridorTourProps {
   userName: string;
@@ -22,155 +21,98 @@ interface ServerCorridorTourProps {
   historyCount: number;
   templatesCount: number;
   isAdmin: boolean;
+  interactiveBg: boolean;
   onNavigate: (target: DashboardTabKey) => void;
 }
 
-interface ScrollChapter {
-  id: string;
-  stepNumber: string;
+interface WorkflowStepSpec {
+  id: "coleta" | "pdf" | "envio";
+  number: string;
   shortLabel: string;
   title: string;
-  caption: string;
-  targetTab: DashboardTabKey;
+  description: string;
+  items: ReadonlyArray<{
+    label: string;
+    detail: string;
+  }>;
   ctaLabel: string;
-  progressStart: number;
-  progressCenter: number;
+  targetTab: DashboardTabKey;
 }
 
-const FRAME_SEQUENCE_DIR = "/assets/home/server-frames";
-const TOTAL_SEQUENCE_FRAMES = 64;
-const ANCHOR_FRAME_STEP = 8;
-const MAX_CANVAS_DPR = 1.5;
-
-const SERVER_TOUR_VIDEO_SRC = "/assets/home/server-corridor-tour.mp4";
-const SERVER_TOUR_POSTER_SRC = "/assets/home/hero-datacenter.jpg";
-
-const FRAME_EASE_FACTOR = 0.22;
-const FRAME_EPSILON = 0.02;
-const VIDEO_SEEK_EPSILON_SEC = 0.02;
-const VIDEO_EASE_FACTOR = 0.18;
-const VIDEO_MAX_FRAME_STEP_SEC = 0.1;
-const AUTO_SCROLL_SPEED_PX_PER_FRAME = 3.0;
-
-const SCROLL_CHAPTERS: ScrollChapter[] = [
+const WORKFLOW_STEPS: readonly WorkflowStepSpec[] = [
   {
-    id: "hero",
-    stepNumber: "01",
-    shortLabel: "Início",
-    title: "Relatórios mensais de TI prontos em PDF.",
-    caption:
-      "Reúna dados do GLPI, Bitdefender, Zabbix e Backblaze B2 em um PDF assinado com SHA-256 e envie por Gmail ou WhatsApp.",
+    id: "coleta",
+    number: "1",
+    shortLabel: "Buscar dados",
+    title: "Reúna os dados do cliente em segundos",
+    description:
+      "O portal consulta chamados, inventário, antivírus e backups automaticamente sem planilhas manuais.",
+    items: [
+      { label: "GLPI", detail: "Chamados resolvidos, inventário e itens CNJ" },
+      { label: "Bitdefender", detail: "Licenças em uso e proteção das máquinas" },
+      { label: "Zabbix e Backblaze B2", detail: "Uso de discos e calendário diário de backups" },
+    ],
+    ctaLabel: "Abrir estúdio",
     targetTab: "audit",
-    ctaLabel: "Abrir Estúdio",
-    progressStart: 0,
-    progressCenter: 0,
   },
   {
-    id: "glpi",
-    stepNumber: "02",
-    shortLabel: "GLPI",
-    title: "Chamados, inventário e CNJ em um só lugar",
-    caption:
-      "Puxa automaticamente chamados, Plantão do Óbito, lista de máquinas e dados do titular direto do GLPI.",
-    targetTab: "ecosystems",
-    ctaLabel: "Ver Clientes",
-    progressStart: 0.18,
-    progressCenter: 0.28,
+    id: "pdf",
+    number: "2",
+    shortLabel: "Gerar PDF",
+    title: "Monte o relatório A4 com selo SHA-256",
+    description:
+      "Escolha quais blocos entram no documento e salve uma cópia assinada no histórico para 2ª via.",
+    items: [
+      { label: "Sumário automático", detail: "Numeração ajustada conforme as seções ativas" },
+      { label: "Papel timbrado", detail: "Layout oficial pronto para cartórios e empresas" },
+      { label: "Selo SHA-256", detail: "Prova de integridade gravada no histórico" },
+    ],
+    ctaLabel: "Ver histórico",
+    targetTab: "history",
   },
   {
-    id: "bitdefender",
-    stepNumber: "03",
-    shortLabel: "Bitdefender",
-    title: "Proteção de cada máquina sempre em dia",
-    caption:
-      "Mostra licenças usadas, validade e o status do Bitdefender em cada computador e servidor do cliente.",
-    targetTab: "audit",
-    ctaLabel: "Ver no Estúdio",
-    progressStart: 0.4,
-    progressCenter: 0.5,
-  },
-  {
-    id: "backups",
-    stepNumber: "04",
-    shortLabel: "Backups",
-    title: "Backups acompanhados dia a dia",
-    caption:
-      "Veja no calendário se as cópias locais e na nuvem Backblaze B2 rodaram bem e acompanhe o uso de disco.",
-    targetTab: "audit",
-    ctaLabel: "Conferir Backups",
-    progressStart: 0.62,
-    progressCenter: 0.72,
-  },
-  {
-    id: "delivery",
-    stepNumber: "05",
-    shortLabel: "Envio",
-    title: "Entrega rápida por Gmail e WhatsApp",
-    caption:
-      "Envie o PDF por Gmail com sua assinatura ou direto no WhatsApp, sem abrir chamado na fila do Digisac.",
-    targetTab: "whatsapp",
+    id: "envio",
+    number: "3",
+    shortLabel: "Enviar ao cliente",
+    title: "Entregue por Gmail ou WhatsApp",
+    description:
+      "Envie na hora ou programe o dia do mês para os relatórios saírem no piloto automático.",
+    items: [
+      { label: "WhatsApp", detail: "PDF entregue direto ao titular sem abrir fila no suporte" },
+      { label: "Gmail corporativo", detail: "Envio autenticado com sua assinatura visual" },
+      { label: "Agendamentos", detail: "Rotina mensal automática no dia escolhido" },
+    ],
     ctaLabel: "Abrir WhatsApp",
-    progressStart: 0.82,
-    progressCenter: 0.96,
+    targetTab: "whatsapp",
   },
 ];
 
-function formatFrameUrl(indexZeroBased: number): string {
-  const num = String(indexZeroBased + 1).padStart(3, "0");
-  return `${FRAME_SEQUENCE_DIR}/frame-${num}.webp`;
-}
-
-function resolveChapterIndex(progress: number): number {
-  for (let i = SCROLL_CHAPTERS.length - 1; i >= 0; i--) {
-    if (progress >= SCROLL_CHAPTERS[i].progressStart) {
-      return i;
-    }
-  }
-  return 0;
-}
-
-function drawImageCover(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  canvasWidth: number,
-  canvasHeight: number
-) {
-  if (!img.naturalWidth || !img.naturalHeight || !canvasWidth || !canvasHeight) return;
-
-  const imgRatio = img.naturalWidth / img.naturalHeight;
-  const canvasRatio = canvasWidth / canvasHeight;
-
-  let drawWidth = canvasWidth;
-  let drawHeight = canvasHeight;
-  let offsetX = 0;
-  let offsetY = 0;
-
-  if (imgRatio > canvasRatio) {
-    drawWidth = canvasHeight * imgRatio;
-    offsetX = (canvasWidth - drawWidth) * 0.5;
-  } else {
-    drawHeight = canvasWidth / imgRatio;
-    offsetY = (canvasHeight - drawHeight) * 0.5;
-  }
-
-  ctx.drawImage(img, offsetX, offsetY, drawWidth, drawHeight);
-}
-
-function findNearestLoadedImage(
-  frames: (HTMLImageElement | null)[],
-  targetIndex: number
-): HTMLImageElement | null {
-  const clamped = Math.max(0, Math.min(frames.length - 1, targetIndex));
-  if (frames[clamped]) return frames[clamped];
-
-  for (let offset = 1; offset < frames.length; offset++) {
-    const prev = clamped - offset;
-    if (prev >= 0 && frames[prev]) return frames[prev];
-    const next = clamped + offset;
-    if (next < frames.length && frames[next]) return frames[next];
-  }
-  return null;
-}
+const QUICK_WORKFLOWS = [
+  {
+    step: "01",
+    title: "Clientes e titulares",
+    description: "Cadastre os dados de cada empresa ou cartório uma única vez.",
+    cta: "Gerenciar clientes",
+    target: "ecosystems" as DashboardTabKey,
+    Icon: Database,
+  },
+  {
+    step: "02",
+    title: "Agendamentos mensais",
+    description: "Escolha o dia do mês e os canais para enviar automaticamente.",
+    cta: "Configurar envios",
+    target: "schedules" as DashboardTabKey,
+    Icon: CalendarClock,
+  },
+  {
+    step: "03",
+    title: "Entrega por WhatsApp",
+    description: "Envie um relatório avulso ou dispare em sequência para vários clientes.",
+    cta: "Abrir WhatsApp",
+    target: "whatsapp" as DashboardTabKey,
+    Icon: Send,
+  },
+] as const;
 
 export const ServerCorridorTour: React.FC<ServerCorridorTourProps> = ({
   userName,
@@ -178,37 +120,14 @@ export const ServerCorridorTour: React.FC<ServerCorridorTourProps> = ({
   historyCount,
   templatesCount,
   isAdmin,
+  interactiveBg,
   onNavigate,
 }) => {
-  const trackRef = useRef<HTMLElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const progressBarRef = useRef<HTMLDivElement>(null);
-  const fallbackImgRef = useRef<HTMLImageElement>(null);
+  const [activeStepIdx, setActiveStepIdx] = useState(0);
 
-  const framesRef = useRef<(HTMLImageElement | null)[]>(
-    Array.from({ length: TOTAL_SEQUENCE_FRAMES }, () => null)
-  );
-  const currentFrameRef = useRef<number>(0);
-  const targetFrameRef = useRef<number>(0);
-  const lastDrawnIndexRef = useRef<number>(-1);
-
-  const durationRef = useRef<number>(0);
-  const targetTimeRef = useRef<number>(0);
-  const activeIdxRef = useRef<number>(0);
-  const isVisibleRef = useRef<boolean>(true);
-  const autoScrollRef = useRef<boolean>(false);
-
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [sequenceMode, setSequenceMode] = useState<"checking" | "canvas" | "video">("checking");
-  const [videoReady, setVideoReady] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
-  const [isAutoScrolling, setIsAutoScrolling] = useState(false);
-
-  const firstName = (userName || "Olá").trim().split(/\s+/)[0];
-  const currentChapter = SCROLL_CHAPTERS[activeIndex];
-  const isHeroChapter = activeIndex === 0;
+  // Lei de Postel: aceita nome ausente ou com espaços extras sem quebrar a saudação
+  const firstName = (userName || "").trim().split(/\s+/)[0] || "Olá";
+  const currentStep = WORKFLOW_STEPS[activeStepIdx];
 
   const handleNavigateSafe = useCallback(
     (target: DashboardTabKey) => {
@@ -224,562 +143,367 @@ export const ServerCorridorTour: React.FC<ServerCorridorTourProps> = ({
     [isAdmin, onNavigate]
   );
 
-  const paintCanvasFrame = useCallback((frameIndex: number, force = false) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rounded = Math.max(0, Math.min(TOTAL_SEQUENCE_FRAMES - 1, Math.round(frameIndex)));
-    if (!force && rounded === lastDrawnIndexRef.current) return;
-
-    const img = findNearestLoadedImage(framesRef.current, rounded);
-    if (!img) return;
-
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) return;
-
-    drawImageCover(ctx, img, canvas.width, canvas.height);
-    lastDrawnIndexRef.current = rounded;
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadedFlags = new Array<boolean>(TOTAL_SEQUENCE_FRAMES).fill(false);
-
-    const loadSingleFrame = (idx: number): Promise<boolean> =>
-      new Promise((resolve) => {
-        if (cancelled || loadedFlags[idx]) {
-          resolve(true);
-          return;
-        }
-        const img = new Image();
-        img.decoding = "async";
-        img.onload = () => {
-          if (cancelled) {
-            resolve(false);
-            return;
-          }
-          loadedFlags[idx] = true;
-          framesRef.current[idx] = img;
-          if (idx === Math.round(currentFrameRef.current)) {
-            paintCanvasFrame(idx, true);
-          }
-          resolve(true);
-        };
-        img.onerror = () => resolve(false);
-        img.src = formatFrameUrl(idx);
-      });
-
-    const bootstrapSequence = async () => {
-      const firstOk = await loadSingleFrame(0);
-      if (cancelled) return;
-
-      if (!firstOk) {
-        setSequenceMode("video");
-        return;
-      }
-
-      setSequenceMode("canvas");
-      window.requestAnimationFrame(() => paintCanvasFrame(0, true));
-
-      const anchorIndices: number[] = [];
-      for (let i = ANCHOR_FRAME_STEP; i < TOTAL_SEQUENCE_FRAMES; i += ANCHOR_FRAME_STEP) {
-        anchorIndices.push(i);
-      }
-      if (anchorIndices[anchorIndices.length - 1] !== TOTAL_SEQUENCE_FRAMES - 1) {
-        anchorIndices.push(TOTAL_SEQUENCE_FRAMES - 1);
-      }
-      await Promise.all(anchorIndices.map(loadSingleFrame));
-      if (cancelled) return;
-
-      const remaining: number[] = [];
-      for (let i = 1; i < TOTAL_SEQUENCE_FRAMES - 1; i++) {
-        if (!loadedFlags[i]) remaining.push(i);
-      }
-
-      const scheduleIdle = (cb: () => void) => {
-        const win = window as Window & {
-          requestIdleCallback?: (fn: () => void, opts?: { timeout: number }) => number;
-        };
-        if (typeof win.requestIdleCallback === "function") {
-          win.requestIdleCallback(cb, { timeout: 600 });
-        } else {
-          window.setTimeout(cb, 32);
-        }
-      };
-
-      const loadNextBatch = (offset: number) => {
-        if (cancelled || offset >= remaining.length) return;
-        const batch = remaining.slice(offset, offset + 6);
-        Promise.all(batch.map(loadSingleFrame)).then(() => {
-          if (!cancelled) {
-            scheduleIdle(() => loadNextBatch(offset + 6));
-          }
-        });
-      };
-
-      scheduleIdle(() => loadNextBatch(0));
-    };
-
-    bootstrapSequence();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [paintCanvasFrame]);
-
-  useEffect(() => {
-    if (sequenceMode !== "canvas") return;
-    const stage = stageRef.current;
-    const canvas = canvasRef.current;
-    if (!stage || !canvas) return;
-
-    const syncCanvasSize = () => {
-      const rect = stage.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_DPR);
-      const nextWidth = Math.round(rect.width * dpr);
-      const nextHeight = Math.round(rect.height * dpr);
-      if (canvas.width !== nextWidth || canvas.height !== nextHeight) {
-        canvas.width = nextWidth;
-        canvas.height = nextHeight;
-      }
-      paintCanvasFrame(currentFrameRef.current, true);
-    };
-
-    syncCanvasSize();
-    const observer = new ResizeObserver(syncCanvasSize);
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [sequenceMode, paintCanvasFrame]);
-
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-
-    const visibilityObserver = new IntersectionObserver(
-      (entries) => {
-        isVisibleRef.current = entries[0]?.isIntersecting ?? true;
+  // Gradiente de meta: calcula prontidão real do fechamento mensal (0 a 3)
+  const readinessItems = useMemo(
+    () => [
+      {
+        id: "clients",
+        label: "Clientes cadastrados",
+        done: clientsCount > 0,
+        target: "ecosystems" as DashboardTabKey,
       },
-      { threshold: 0.01 }
-    );
-    visibilityObserver.observe(track);
+      {
+        id: "templates",
+        label: "Modelos de PDF prontos",
+        done: templatesCount > 0,
+        target: "pdf-studio" as DashboardTabKey,
+      },
+      {
+        id: "history",
+        label: "Relatórios emitidos",
+        done: historyCount > 0,
+        target: "audit" as DashboardTabKey,
+      },
+    ],
+    [clientsCount, templatesCount, historyCount]
+  );
 
-    const mm = gsap.matchMedia();
-    mm.add("(prefers-reduced-motion: no-preference)", () => {
-      ScrollTrigger.create({
-        trigger: track,
-        start: "top top",
-        end: "bottom bottom",
-        scrub: 0.5,
-        onUpdate: (self) => {
-          const progress = Math.min(1, Math.max(0, self.progress));
-
-          if (progressBarRef.current) {
-            progressBarRef.current.style.transform = `scaleX(${progress.toFixed(4)})`;
-          }
-
-          targetFrameRef.current = progress * (TOTAL_SEQUENCE_FRAMES - 1);
-
-          if (durationRef.current > 0) {
-            targetTimeRef.current = progress * Math.max(0, durationRef.current - 0.04);
-          } else if (fallbackImgRef.current && sequenceMode !== "canvas") {
-            const zoom = 1 + progress * 0.22;
-            fallbackImgRef.current.style.transform = `scale(${zoom.toFixed(3)})`;
-          }
-
-          const nextIdx = resolveChapterIndex(progress);
-          if (nextIdx !== activeIdxRef.current) {
-            activeIdxRef.current = nextIdx;
-            setActiveIndex(nextIdx);
-          }
-        },
-      });
-
-      const refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 420);
-      return () => window.clearTimeout(refreshTimer);
-    });
-
-    return () => {
-      visibilityObserver.disconnect();
-      mm.revert();
-    };
-  }, [sequenceMode]);
-
-  useEffect(() => {
-    if (sequenceMode !== "canvas") return;
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-
-    let rafId = 0;
-    const tickCanvas = () => {
-      rafId = window.requestAnimationFrame(tickCanvas);
-      if (!isVisibleRef.current) return;
-
-      const diff = targetFrameRef.current - currentFrameRef.current;
-      if (Math.abs(diff) <= FRAME_EPSILON) return;
-
-      currentFrameRef.current += diff * FRAME_EASE_FACTOR;
-      paintCanvasFrame(currentFrameRef.current);
-    };
-
-    rafId = window.requestAnimationFrame(tickCanvas);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [sequenceMode, paintCanvasFrame]);
-
-  useEffect(() => {
-    if (sequenceMode !== "video" || !videoReady) return;
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-
-    let rafId = 0;
-    const renderLoop = () => {
-      rafId = window.requestAnimationFrame(renderLoop);
-      if (!isVisibleRef.current) return;
-
-      const video = videoRef.current;
-      const duration = durationRef.current;
-      if (!video || duration <= 0 || video.seeking) return;
-
-      const diff = targetTimeRef.current - video.currentTime;
-      if (Math.abs(diff) <= VIDEO_SEEK_EPSILON_SEC) return;
-
-      const step =
-        Math.sign(diff) *
-        Math.min(Math.abs(diff) * VIDEO_EASE_FACTOR, VIDEO_MAX_FRAME_STEP_SEC);
-      const nextTime = Math.max(0, Math.min(duration - 0.02, video.currentTime + step));
-      video.currentTime = nextTime;
-    };
-
-    rafId = window.requestAnimationFrame(renderLoop);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [sequenceMode, videoReady]);
-
-  useEffect(() => {
-    autoScrollRef.current = isAutoScrolling;
-    if (!isAutoScrolling) return;
-
-    const stopAuto = () => {
-      autoScrollRef.current = false;
-      setIsAutoScrolling(false);
-    };
-
-    window.addEventListener("wheel", stopAuto, { passive: true });
-    window.addEventListener("touchstart", stopAuto, { passive: true });
-
-    let rafId = 0;
-    const stepScroll = () => {
-      if (!autoScrollRef.current) return;
-      const track = trackRef.current;
-      if (!track) {
-        stopAuto();
-        return;
-      }
-
-      const maxTrackY = track.offsetTop + track.offsetHeight - window.innerHeight;
-      if (window.scrollY >= maxTrackY - 4) {
-        stopAuto();
-        return;
-      }
-
-      window.scrollBy(0, AUTO_SCROLL_SPEED_PX_PER_FRAME);
-      rafId = window.requestAnimationFrame(stepScroll);
-    };
-
-    rafId = window.requestAnimationFrame(stepScroll);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener("wheel", stopAuto);
-      window.removeEventListener("touchstart", stopAuto);
-    };
-  }, [isAutoScrolling]);
-
-  const scrollToChapter = (chapterIndex: number) => {
-    setIsAutoScrolling(false);
-    const track = trackRef.current;
-    const chapter = SCROLL_CHAPTERS[chapterIndex];
-    if (!chapter) return;
-
-    if (!track || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      activeIdxRef.current = chapterIndex;
-      setActiveIndex(chapterIndex);
-      const snappedFrame = chapter.progressCenter * (TOTAL_SEQUENCE_FRAMES - 1);
-      currentFrameRef.current = snappedFrame;
-      targetFrameRef.current = snappedFrame;
-      if (sequenceMode === "canvas") {
-        paintCanvasFrame(snappedFrame, true);
-      } else if (videoRef.current && durationRef.current > 0) {
-        videoRef.current.currentTime = chapter.progressCenter * durationRef.current;
-      }
-      return;
-    }
-
-    const scrollableHeight = Math.max(0, track.offsetHeight - window.innerHeight);
-    const targetY = track.offsetTop + scrollableHeight * chapter.progressCenter;
-    window.scrollTo({ top: targetY, behavior: "smooth" });
-  };
+  const completedGoals = readinessItems.filter((item) => item.done).length;
+  const readinessPercent = Math.round((completedGoals / readinessItems.length) * 100);
+  const nextPendingItem = readinessItems.find((item) => !item.done);
 
   return (
-    <section
-      ref={trackRef}
-      aria-label="Apresentação da plataforma Softlan TI"
-      className="relative w-full md:h-[300vh]"
-    >
-      <div
-        ref={stageRef}
-        className="server-tour-stage md:sticky md:top-[4.5rem] h-[78svh] md:h-[calc(100svh-5.75rem)] min-h-[520px] max-h-[820px] w-full rounded-[26px] overflow-hidden border relative bg-[#080a0f] text-white shadow-2xl select-none"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        {sequenceMode === "canvas" && (
-          <canvas
-            ref={canvasRef}
-            data-tour-canvas="true"
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full block opacity-100"
-          />
-        )}
+    <section aria-label="Resumo inicial da plataforma" className="space-y-6 w-full">
+      {/* 1. DOBRA PRINCIPAL (REGIÃO COMUM + PROXIMIDADE + LEI DE FITTS + VON RESTORFF) */}
+      <div className="squircle-card p-6 sm:p-9 lg:p-11">
+        <div className="grid lg:grid-cols-12 gap-8 xl:gap-12 items-start">
+          {/* Coluna esquerda (7 cols): Saudação, 1 CTA principal + 3 atalhos Pareto + métricas */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="space-y-3">
+              <div className="inline-flex items-center gap-2 text-xs font-mono theme-accent-text font-semibold">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>Softlan TI • Relatórios mensais</span>
+              </div>
 
-        {sequenceMode === "video" && !videoFailed && (
-          <video
-            ref={videoRef}
-            src={SERVER_TOUR_VIDEO_SRC}
-            poster={SERVER_TOUR_POSTER_SRC}
-            muted
-            playsInline
-            preload="auto"
-            onLoadedMetadata={(e) => {
-              const vid = e.currentTarget;
-              if (Number.isFinite(vid.duration) && vid.duration > 0) {
-                durationRef.current = vid.duration;
-                vid.pause();
-                vid.currentTime = 0;
-                setVideoReady(true);
-              }
-            }}
-            onError={() => {
-              setVideoFailed(true);
-              setVideoReady(false);
-            }}
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
-              videoReady ? "opacity-100" : "opacity-0"
-            }`}
-          />
-        )}
+              <h1 className="text-[clamp(2rem,1.35rem+2.2vw,3.2rem)] font-black tracking-tight leading-[1.08] theme-text-primary">
+                Feche o mês de TI{" "}
+                <span className="block theme-accent-text">em um único PDF assinado.</span>
+              </h1>
 
-        {(sequenceMode === "checking" || (sequenceMode === "video" && !videoReady)) && (
-          <img
-            ref={fallbackImgRef}
-            src={SERVER_TOUR_POSTER_SRC}
-            alt="Corredor de servidores monitorado pela Softlan TI"
-            loading="eager"
-            decoding="async"
-            className="absolute inset-0 w-full h-full object-cover will-change-transform"
-          />
-        )}
+              <p className="text-sm sm:text-base theme-text-muted leading-relaxed max-w-[54ch]">
+                Olá, <strong className="theme-text-primary">{firstName}</strong>. Busque os dados
+                do GLPI, Bitdefender, Zabbix e Backblaze B2 e envie o relatório por Gmail ou
+                WhatsApp sem planilhas.
+              </p>
+            </div>
 
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 transition-opacity duration-500"
-          style={{
-            background: isHeroChapter
-              ? "linear-gradient(95deg, rgba(8, 10, 15, 0.88) 0%, rgba(8, 10, 15, 0.56) 52%, rgba(8, 10, 15, 0.20) 100%)"
-              : "linear-gradient(180deg, rgba(8, 10, 15, 0.30) 0%, rgba(8, 10, 15, 0.05) 45%, rgba(8, 10, 15, 0.84) 100%)",
-          }}
-        />
-
-        <div className="absolute top-4 inset-x-5 sm:inset-x-7 z-20 flex items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-2 text-[11px] font-mono text-white/85">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span className="font-bold text-white">Softlan TI</span>
-            <span className="text-white/40">/</span>
-            <span className="tabular-nums-strict text-white/75">
-              {currentChapter.stepNumber} · {currentChapter.shortLabel}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsAutoScrolling((prev) => !prev)}
-            className="tour-dark-btn hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/20 text-[11px] font-mono text-white transition cursor-pointer"
-          >
-            {isAutoScrolling ? (
-              <>
-                <Pause className="w-3 h-3 text-orange-400" />
-                Pausar
-              </>
-            ) : (
-              <>
-                <Play className="w-3 h-3 text-emerald-400" />
-                Tour automático
-              </>
-            )}
-          </button>
-        </div>
-
-        <div className="relative z-20 h-full flex flex-col justify-end p-6 sm:p-8 lg:p-10">
-          <AnimatePresence mode="wait">
-            {isHeroChapter ? (
-              <motion.div
-                key="chapter-hero"
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -18 }}
-                transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                className="max-w-2xl space-y-5 my-auto"
+            {/* Posição serial + Lei de Hick + Lei de Fitts: 1 CTA de destaque e 3 atalhos essenciais */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  clientsCount === 0 ? handleNavigateSafe("ecosystems") : onNavigate("audit")
+                }
+                className="ui-btn theme-accent-bg min-h-[48px] px-5 shadow-lg"
               >
-                <div className="space-y-3">
-                  <h1 className="text-[clamp(2rem,1.25rem+2.5vw,3.45rem)] font-black tracking-tight leading-[1.05] text-white">
-                    Relatórios mensais de TI{" "}
-                    <span className="theme-accent-text">prontos em PDF.</span>
-                  </h1>
-                  <p className="text-sm sm:text-base text-slate-200/90 leading-relaxed max-w-[52ch]">
-                    Olá, <strong className="text-white">{firstName}</strong>. Reúna os dados do
-                    GLPI, Bitdefender, Zabbix e Backblaze B2 em um PDF assinado com{" "}
-                    <code className="font-mono text-emerald-300">SHA-256</code> e envie direto por
-                    Gmail ou WhatsApp.
-                  </p>
-                </div>
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>{clientsCount === 0 ? "Cadastrar primeiro cliente" : "Gerar relatório"}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("audit")}
-                    className="ui-btn theme-accent-bg"
-                  >
-                    <FileText className="w-4 h-4" />
-                    Gerar Relatório
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+              <button
+                type="button"
+                onClick={() => onNavigate("whatsapp")}
+                className="ui-btn ui-btn-secondary min-h-[44px]"
+              >
+                <WhatsAppIcon size={15} className="text-emerald-500 shrink-0" />
+                <span>WhatsApp</span>
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("whatsapp")}
-                    className="tour-dark-btn px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-2 transition cursor-pointer"
-                  >
-                    <WhatsAppIcon size={15} className="text-emerald-400" />
-                    WhatsApp
-                  </button>
+              <button
+                type="button"
+                onClick={() => onNavigate("schedules")}
+                className="ui-btn ui-btn-secondary min-h-[44px]"
+              >
+                <CalendarClock className="w-4 h-4 theme-accent-text shrink-0" />
+                <span>Agendamentos</span>
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("schedules")}
-                    className="tour-dark-btn px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-2 transition cursor-pointer"
-                  >
-                    <CalendarClock className="w-4 h-4 text-orange-400" />
-                    Agendamentos
-                  </button>
+              <button
+                type="button"
+                onClick={() => onNavigate("history")}
+                className="ui-btn ui-btn-secondary min-h-[44px]"
+              >
+                <History className="w-4 h-4 theme-text-muted shrink-0" />
+                <span>Histórico ({historyCount})</span>
+              </button>
+            </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("history")}
-                    className="tour-dark-btn px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-2 transition cursor-pointer"
-                  >
-                    <History className="w-4 h-4 text-slate-300" />
-                    Histórico ({historyCount})
-                  </button>
-                </div>
-
-                <div className="pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-6 text-xs font-mono tabular-nums-strict">
-                    <span>
-                      <strong className="text-lg text-white mr-1.5">{clientsCount}</strong>
-                      <span className="text-slate-300">clientes</span>
-                    </span>
-                    <span>
-                      <strong className="text-lg text-white mr-1.5">{historyCount}</strong>
-                      <span className="text-slate-300">PDFs gerados</span>
-                    </span>
-                    <span>
-                      <strong className="text-lg text-white mr-1.5">{templatesCount}</strong>
-                      <span className="text-slate-300">modelos</span>
-                    </span>
+            {/* Lei de Miller (3 indicadores) + Gradiente de meta (barra de prontidão) */}
+            <div
+              className="pt-5 border-t space-y-4"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <div className="grid grid-cols-3 gap-3 max-w-lg">
+                <button
+                  type="button"
+                  onClick={() => handleNavigateSafe("ecosystems")}
+                  className="p-3 rounded-2xl theme-pill text-left transition hover:opacity-90 cursor-pointer"
+                >
+                  <div className="text-xl sm:text-2xl font-black font-mono tabular-nums-strict theme-text-primary">
+                    {clientsCount}
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => scrollToChapter(1)}
-                    className="tour-dark-btn hidden md:inline-flex items-center gap-1.5 text-[11px] font-mono text-white/85 hover:text-white transition cursor-pointer"
-                  >
-                    <span>Role para ver como funciona</span>
-                    <ArrowDown className="w-3.5 h-3.5 animate-bounce text-orange-400" />
-                  </button>
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key={`chapter-${currentChapter.id}`}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pr-8"
-              >
-                <div className="space-y-1.5 max-w-xl">
-                  <h2 className="text-[clamp(1.4rem,1.05rem+1.4vw,2.15rem)] font-black tracking-tight leading-tight text-white">
-                    {currentChapter.title}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed">
-                    {currentChapter.caption}
-                  </p>
-                </div>
+                  <div className="text-[11px] font-mono theme-text-muted mt-0.5">Clientes</div>
+                </button>
 
                 <button
                   type="button"
-                  onClick={() => handleNavigateSafe(currentChapter.targetTab)}
-                  className="tour-light-btn px-4 py-2.5 rounded-xl bg-white text-slate-950 hover:bg-slate-100 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 self-start sm:self-end transition cursor-pointer shadow-lg"
+                  onClick={() => onNavigate("history")}
+                  className="p-3 rounded-2xl theme-pill text-left transition hover:opacity-90 cursor-pointer"
                 >
-                  {currentChapter.ctaLabel}
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <div className="text-xl sm:text-2xl font-black font-mono tabular-nums-strict theme-text-primary">
+                    {historyCount}
+                  </div>
+                  <div className="text-[11px] font-mono theme-text-muted mt-0.5">
+                    PDFs gerados
+                  </div>
                 </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
 
-        <nav
-          aria-label="Etapas do tour"
-          className="absolute right-4 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-2.5"
-        >
-          {SCROLL_CHAPTERS.map((chapter, idx) => {
-            const active = idx === activeIndex;
-            return (
-              <button
-                key={chapter.id}
-                type="button"
-                onClick={() => scrollToChapter(idx)}
-                title={`${chapter.stepNumber}. ${chapter.shortLabel}`}
-                aria-label={`Ir para ${chapter.shortLabel}`}
-                aria-current={active ? "step" : undefined}
-                className="p-1 cursor-pointer group"
-              >
-                <span
-                  className={`block rounded-full transition-all duration-300 ${
-                    active
-                      ? "w-1.5 h-7 bg-white shadow-md"
-                      : "w-1.5 h-1.5 bg-white/40 group-hover:bg-white/80"
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </nav>
+                <button
+                  type="button"
+                  onClick={() => handleNavigateSafe("pdf-studio")}
+                  className="p-3 rounded-2xl theme-pill text-left transition hover:opacity-90 cursor-pointer"
+                >
+                  <div className="text-xl sm:text-2xl font-black font-mono tabular-nums-strict theme-text-primary">
+                    {templatesCount}
+                  </div>
+                  <div className="text-[11px] font-mono theme-text-muted mt-0.5">
+                    Modelos de PDF
+                  </div>
+                </button>
+              </div>
 
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10 z-20"
-        >
+              {/* Barra de Gradiente de Meta + Fechamento */}
+              <div className="max-w-lg space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold theme-text-primary">
+                    Prontidão do fechamento mensal
+                  </span>
+                  <span className="font-mono theme-accent-text font-semibold tabular-nums-strict">
+                    {completedGoals} de {readinessItems.length} prontos ({readinessPercent}%)
+                  </span>
+                </div>
+
+                <div
+                  className="h-2 w-full rounded-full overflow-hidden"
+                  style={{ backgroundColor: "var(--border-subtle)" }}
+                  role="progressbar"
+                  aria-valuenow={readinessPercent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Prontidão do fechamento mensal"
+                >
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${readinessPercent}%`,
+                      backgroundColor: "var(--accent)",
+                    }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] theme-text-muted">
+                  {readinessItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleNavigateSafe(item.target)}
+                      className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] transition cursor-pointer"
+                    >
+                      {item.done ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      ) : (
+                        <Circle className="w-3.5 h-3.5 opacity-50 shrink-0" />
+                      )}
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                  {nextPendingItem && (
+                    <span className="font-mono theme-accent-text">
+                      Próximo passo: {nextPendingItem.label.toLowerCase()}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Coluna direita (5 cols): Fluxo contínuo 1 -> 2 -> 3 (Continuidade + Doherty < 400ms) */}
           <div
-            ref={progressBarRef}
-            style={{ transform: "scaleX(0)", transformOrigin: "left center" }}
-            className="h-full w-full bg-white/85 will-change-transform"
-          />
+            className="lg:col-span-5 rounded-[24px] border p-5 sm:p-6 space-y-5"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "color-mix(in oklch, var(--accent) 28%, var(--border-subtle))",
+            }}
+          >
+            {/* Linha de continuidade entre as 3 etapas */}
+            <div className="space-y-3">
+              <div className="text-xs font-mono theme-text-muted">Como funciona o fechamento</div>
+
+              <div
+                className="relative grid grid-cols-3 gap-2"
+                role="tablist"
+                aria-label="Etapas do fechamento mensal"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-4 left-8 right-8 h-px"
+                  style={{ backgroundColor: "var(--border-subtle)" }}
+                />
+
+                {WORKFLOW_STEPS.map((step, idx) => {
+                  const active = idx === activeStepIdx;
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveStepIdx(idx)}
+                      className="relative z-10 flex flex-col items-center gap-1.5 text-center cursor-pointer group"
+                    >
+                      <span
+                        className={`w-8 h-8 rounded-full text-xs font-mono font-bold flex items-center justify-center border transition-all duration-200 ${
+                          active
+                            ? "theme-accent-bg border-transparent scale-105 shadow-md"
+                            : "theme-pill theme-text-muted group-hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {step.number}
+                      </span>
+                      <span
+                        className={`text-[11px] font-semibold transition-colors ${
+                          active ? "theme-text-primary" : "theme-text-muted"
+                        }`}
+                      >
+                        {step.shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Resposta rápida abaixo de 240ms (Limiar de Doherty) */}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentStep.id}
+                initial={{ opacity: 0, y: interactiveBg ? 8 : 0 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: interactiveBg ? -6 : 0 }}
+                transition={{ duration: 0.22, ease: SOFTLAN_EASE }}
+                className="space-y-4"
+              >
+                <div className="space-y-1">
+                  <h2 className="text-base sm:text-lg font-bold tracking-tight theme-text-primary">
+                    {currentStep.title}
+                  </h2>
+                  <p className="text-xs theme-text-muted leading-relaxed">
+                    {currentStep.description}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  {currentStep.items.map((item) => (
+                    <div
+                      key={item.label}
+                      className="p-3 rounded-xl border flex items-start gap-2.5"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold theme-text-primary">{item.label}</div>
+                        <div className="text-[11px] theme-text-muted leading-snug">
+                          {item.detail}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Regra do pico-fim: encerramento claro com ação direta */}
+                <div
+                  className="pt-3 border-t flex items-center justify-between gap-3"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-500 font-semibold">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    Integridade SHA-256
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => handleNavigateSafe(currentStep.targetTab)}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold theme-accent-text hover:underline cursor-pointer"
+                  >
+                    <span>{currentStep.ctaLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </div>
+      </div>
+
+      {/* 2. TRÊS ROTINAS PRINCIPAIS (SEMELHANÇA + REGIÃO COMUM + LEI DE MILLER) */}
+      <div className="grid md:grid-cols-3 gap-4">
+        {QUICK_WORKFLOWS.map((card) => {
+          const CardIcon = card.Icon;
+          return (
+            <article
+              key={card.step}
+              tabIndex={0}
+              onClick={() => handleNavigateSafe(card.target)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleNavigateSafe(card.target);
+                }
+              }}
+              className="squircle-card p-6 flex flex-col justify-between gap-5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            >
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="w-10 h-10 rounded-2xl theme-pill theme-accent-text flex items-center justify-center">
+                    <CardIcon className="w-5 h-5" />
+                  </span>
+                  <span className="text-xs font-mono theme-text-muted">{card.step}</span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-bold tracking-tight theme-text-primary">
+                    {card.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm theme-text-muted leading-relaxed">
+                    {card.description}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="pt-3 border-t flex items-center justify-between text-xs font-bold theme-accent-text"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <span>{card.cta}</span>
+                <ArrowRight className="w-4 h-4" />
+              </div>
+            </article>
+          );
+        })}
       </div>
     </section>
   );

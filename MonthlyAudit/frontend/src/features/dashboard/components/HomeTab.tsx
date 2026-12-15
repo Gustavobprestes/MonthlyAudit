@@ -13,6 +13,7 @@ interface HomeTabProps {
   historyCount: number;
   templatesCount: number;
   isAdmin: boolean;
+  interactiveBg: boolean;
   onNavigate: (target: DashboardTabKey) => void;
 }
 
@@ -22,6 +23,7 @@ export function HomeTab({
   historyCount,
   templatesCount,
   isAdmin,
+  interactiveBg,
   onNavigate,
 }: HomeTabProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -33,16 +35,17 @@ export function HomeTab({
     const mm = gsap.matchMedia();
     mm.add("(prefers-reduced-motion: no-preference)", () => {
       const sections = root.querySelectorAll<HTMLElement>(".home-reveal");
-      sections.forEach((sec) => {
+      sections.forEach((sec, idx) => {
         gsap.from(sec, {
           opacity: 0,
-          y: 28,
-          duration: 0.7,
+          y: 32,
+          delay: 0.12 + (idx % 2) * 0.08,
+          duration: 0.82,
           ease: "power3.out",
           clearProps: "transform",
           scrollTrigger: {
             trigger: sec,
-            start: "top 86%",
+            start: "top 85%",
             once: true,
           },
         });
@@ -60,7 +63,7 @@ export function HomeTab({
               trigger: img.parentElement,
               start: "top bottom",
               end: "bottom top",
-              scrub: 0.6,
+              scrub: 0.75,
             },
           }
         );
@@ -86,18 +89,19 @@ export function HomeTab({
   };
 
   return (
-    <div ref={wrapperRef} className="space-y-14 w-full pb-4">
-      {/* 1. HERO + TOUR DO SERVIDOR EM CANVAS OTIMIZADO NO SCROLL */}
+    <div ref={wrapperRef} className="space-y-16 w-full pb-4">
+      {/* 1. HERO ARQUITETÔNICO + MARQUEE DE INTEGRAÇÕES + 3 PILARES */}
       <ServerCorridorTour
         userName={userName}
         clientsCount={clientsCount}
         historyCount={historyCount}
         templatesCount={templatesCount}
         isAdmin={isAdmin}
+        interactiveBg={interactiveBg}
         onNavigate={handleNavigateSafe}
       />
 
-      {/* 2. CAPÍTULOS INTERATIVOS DE PRODUTO */}
+      {/* 2. CAPÍTULOS INTERATIVOS ORIGINAIS DO PRODUTO */}
       <HomeProductShowcase isAdmin={isAdmin} onNavigate={handleNavigateSafe} />
     </div>
   );

@@ -2,10 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { AnimatePresence, motion } from "framer-motion";
+import { Scale } from "lucide-react";
 import "../styles/interactions.css";
 import { ClientMappingModal } from "../components/ClientMappingModal";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { FxPreferencesModal } from "../components/FxPreferencesModal";
+import { GlobalMotionFx } from "../components/GlobalMotionFx";
 import { HeroShaderCanvas } from "../components/HeroShaderCanvas";
+import { LgpdPrivacyModal } from "../components/LgpdPrivacyModal";
 import { LiquidGlassDefs } from "../components/LiquidGlassDefs";
 import { ToastStack } from "../components/ToastStack";
 import { AdminTab } from "../features/dashboard/components/AdminTab";
@@ -22,6 +26,11 @@ import { SchedulesTab } from "../features/dashboard/components/SchedulesTab";
 import { WhatsAppTab } from "../features/dashboard/components/WhatsAppTab";
 import { THEMES } from "../features/dashboard/constants";
 import { useDashboardData } from "../features/dashboard/hooks/useDashboardData";
+import {
+  loadFxPreferences,
+  saveFxPreferences,
+  type FxPreferences,
+} from "../lib/fxPrefs";
 import { pageTransitionVariants } from "../lib/motion";
 import type { AppTheme, ClientMapping, DashboardTabKey, UserProfile } from "../types/audit";
 
@@ -38,8 +47,11 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     const saved = localStorage.getItem("softlan_theme") as AppTheme | null;
     return saved && THEMES.some((t) => t.value === saved) ? saved : "softlan";
   });
-  const [interactiveBg, setInteractiveBg] = useState<boolean>(
-    () => localStorage.getItem("softlan_interactive_bg") !== "off"
+  const [fxPrefs, setFxPrefs] = useState<FxPreferences>(() => loadFxPreferences());
+  const [fxModalOpen, setFxModalOpen] = useState(false);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState<boolean>(
+    () => user.terms_accepted !== false
   );
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(
     () => localStorage.getItem("softlan_sidebar_push") !== "collapsed"
@@ -50,6 +62,27 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
   const [accountTargetClient, setAccountTargetClient] = useState<ClientMapping | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientMapping | null>(null);
+
+  useEffect(() => {
+    if (typeof user.terms_accepted === "boolean") {
+      setTermsAccepted(user.terms_accepted);
+    }
+  }, [user.terms_accepted]);
+
+  const interactiveBg = fxPrefs.backgroundShader;
+
+  const handleFxPrefsChange = useCallback((next: FxPreferences) => {
+    setFxPrefs(next);
+    saveFxPreferences(next);
+  }, []);
+
+  const handleInteractiveBgChange = useCallback((nextEnabled: boolean) => {
+    setFxPrefs((prev) => {
+      const next = { ...prev, backgroundShader: nextEnabled };
+      saveFxPreferences(next);
+      return next;
+    });
+  }, []);
 
   const navigateTo = useCallback((target: DashboardTabKey) => {
     setTab(target);
@@ -63,10 +96,6 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("softlan_theme", theme);
   }, [theme]);
-
-  useEffect(() => {
-    localStorage.setItem("softlan_interactive_bg", interactiveBg ? "on" : "off");
-  }, [interactiveBg]);
 
   useEffect(() => {
     localStorage.setItem("softlan_sidebar_push", sidebarExpanded ? "expanded" : "collapsed");
@@ -106,6 +135,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         isLoading={data.collecting || data.exporting}
         interactive={interactiveBg}
       />
+      <GlobalMotionFx interactive={true} prefs={fxPrefs} />
       <LiquidGlassDefs active={theme === "liquid-glass"} />
       <div className="gsap-scroll-progress" aria-hidden="true" />
       <ToastStack toasts={data.toasts} onDismiss={data.dismissToast} />
@@ -123,6 +153,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         onToggleExpanded={setSidebarExpanded}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onNavigate={navigateTo}
+        onOpenPreferences={() => setFxModalOpen(true)}
         onLogout={onLogout}
       />
 
@@ -139,8 +170,9 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
             gmail={data.gmail}
             digisacStatus={data.digisacStatus}
             onThemeChange={setTheme}
-            onInteractiveBgChange={setInteractiveBg}
+            onInteractiveBgChange={handleInteractiveBgChange}
             onNavigate={navigateTo}
+            onOpenPreferences={() => setFxModalOpen(true)}
             onSelectClientForAudit={(clientId) => {
               data.setSelectedClientId(clientId);
               navigateTo("audit");
@@ -166,6 +198,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                     historyCount={data.history.length}
                     templatesCount={data.templates.length}
                     isAdmin={isAdmin}
+                    interactiveBg={interactiveBg}
                     onNavigate={navigateTo}
                   />
                   <HomeQuickModules
@@ -324,6 +357,7 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
                   isAdmin={isAdmin}
                   gmail={data.gmail}
                   managedUsers={data.managedUsers}
+                  clientAccounts={data.clientAccounts}
                   onConnectGmail={data.handleConnectGmail}
                   onDisconnectGmail={data.handleDisconnectGmail}
                   onSaveSignature={data.handleSaveSignature}
@@ -338,12 +372,47 @@ export function DashboardPage({ user, onLogout }: DashboardPageProps) {
         </div>
 
         <footer className="w-full px-[var(--gutter-inline)] pb-5 pt-2">
-          <div className="squircle-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono theme-text-muted">
+          <div className="squircle-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono theme-text-muted">
             <span>© 2026 Gustavo Prestes • Todos os direitos reservados.</span>
-            <span>Softlan TI • Relatórios Mensais</span>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setPrivacyModalOpen(true)}
+                className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] underline-offset-4 hover:underline transition cursor-pointer"
+              >
+                <Scale className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>Aviso de privacidade (LGPD)</span>
+              </button>
+              <span>Softlan TI • Relatórios Mensais</span>
+            </div>
           </div>
         </footer>
       </div>
+
+      <LgpdPrivacyModal
+        open={privacyModalOpen || !termsAccepted}
+        requireAcknowledgement={!termsAccepted}
+        userEmail={user.sub}
+        onAcknowledged={() => {
+          setTermsAccepted(true);
+          data.notify("Ciência dos termos LGPD registrada com sucesso.", "success");
+        }}
+        onClose={() => {
+          if (termsAccepted) {
+            setPrivacyModalOpen(false);
+          }
+        }}
+      />
+
+      <FxPreferencesModal
+        open={fxModalOpen}
+        userName={user.name}
+        userEmail={user.sub}
+        prefs={fxPrefs}
+        onChange={handleFxPrefsChange}
+        onClose={() => setFxModalOpen(false)}
+      />
 
       {isAdmin && (
         <ClientMappingModal
