@@ -208,7 +208,9 @@ export interface ClientMapping {
   glpi_entity_name: string;
   display_name: string;
   bitdefender_company_id: string | null;
+  bitdefender_company_ids?: string[];
   bitdefender_company_name?: string | null;
+  bitdefender_company_names?: string[];
   zabbix_host_slug: string | null;
   zabbix_host_name?: string | null;
   is_cartorio: boolean;
@@ -243,6 +245,7 @@ export interface ReportTemplate {
   show_zabbix_backup?: boolean;
   show_zabbix_storage?: boolean;
   default_executive_summary: string | null;
+  section_texts?: Record<string, string>;
   letterhead_id: number | null;
   letterhead?: PdfLetterhead | null;
   created_at?: string;
@@ -289,13 +292,68 @@ export interface UnifiedAsset {
   remediation_status: string;
 }
 
+export type BackupStatusTone =
+  | "ok"
+  | "info"
+  | "weekend"
+  | "standby"
+  | "warning"
+  | "legacy"
+  | "error"
+  | "hidden";
+
+export interface BackupTimelinePoint {
+  date: string;
+  ok: boolean;
+  status_code?: number;
+  status_label?: string;
+  tone?: BackupStatusTone;
+}
+
+export interface BackupChannelSummary {
+  key?: string;
+  channel: string;
+  status_code?: number;
+  status: string;
+  tone?: BackupStatusTone;
+  is_healthy: boolean;
+  is_legacy?: boolean;
+  sla_30d_percent: number;
+  ok_days?: number;
+  evaluated_days?: number;
+  exempt_days?: number;
+  total_days?: number;
+  last_check: string;
+  timeline?: BackupTimelinePoint[];
+}
+
+export interface BackupRotationSummary {
+  has_rotation: boolean;
+  status_code: number;
+  status_label: string;
+  status_tone: BackupStatusTone;
+  days_without_swap: number;
+  days_tone: "ok" | "warning" | "error";
+  is_compliant: boolean;
+}
+
+export interface BackupDiskUsageItem {
+  volume: string;
+  used_percent: number;
+  status?: string;
+  status_code?: number;
+  tone?: "ok" | "warning" | "alert" | "critical";
+}
+
 export interface AuditPayload {
   client_mapping_id: number;
   client_name: string;
   reference_month: string;
   template_name?: string;
   letterhead_id?: number | null;
+  holder_info?: Record<string, unknown> | null;
   executive_summary?: string;
+  section_texts?: Record<string, string>;
   show_glpi_tickets: boolean;
   show_glpi_inventory: boolean;
   show_provimento_cnj: boolean;
@@ -314,22 +372,23 @@ export interface AuditPayload {
     total_endpoints?: number;
     expiration_date?: string | null;
     total_blocked_events?: number;
+    security_health_percent?: number;
+    company_ids?: string[];
+    company_count?: number;
   };
   backup_summary?: {
     host_slug: string;
+    host_name?: string;
     overall_sla_percent: number;
-    active_channels: {
-      channel: string;
-      status: string;
-      is_healthy: boolean;
-      sla_30d_percent: number;
-      last_check: string;
-      timeline?: { date: string; ok: boolean }[];
-    }[];
-    disk_usage?: {
-      volume: string;
-      used_percent: number;
-    }[];
+    active_channels: BackupChannelSummary[];
+    disk_usage?: BackupDiskUsageItem[];
+    audit_summary?: string;
+    audit_summary_parts?: string[];
+    rotation?: BackupRotationSummary;
+    error_channels_count?: number;
+    warning_channels_count?: number;
+    analyst_note?: string;
+    error?: string | null;
   };
   provimento_cnj?: {
     has_project: boolean;

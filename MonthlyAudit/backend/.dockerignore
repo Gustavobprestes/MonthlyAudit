@@ -1,0 +1,33 @@
+# Segredos e variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# Controle de versão e documentação
+.git
+.gitignore
+*.md
+docs/
+
+# Ambientes virtuais e caches Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.c
+.Python
+venv/
+.venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Arquivos temporários, dumps e Dockerfiles
+*.sql
+*.sql.gz
+*.enc
+*.tar
+*.tar.gz
+Dockerfile*
+docker-compose*

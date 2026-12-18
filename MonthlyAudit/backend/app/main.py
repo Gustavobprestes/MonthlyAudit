@@ -129,7 +129,29 @@ async def _ensure_gmail_columns() -> None:
         )
         await db.execute(
             text(
+                "ALTER TABLE report_templates ADD COLUMN IF NOT EXISTS section_texts JSONB NOT NULL DEFAULT '{}'::jsonb;"
+            )
+        )
+        await db.execute(
+            text(
                 "ALTER TABLE client_mappings ADD COLUMN IF NOT EXISTS client_account_id INTEGER REFERENCES client_accounts(id) ON DELETE SET NULL;"
+            )
+        )
+        await db.execute(
+            text(
+                "ALTER TABLE client_mappings ADD COLUMN IF NOT EXISTS bitdefender_company_ids JSONB NOT NULL DEFAULT '[]'::jsonb;"
+            )
+        )
+        await db.execute(
+            text(
+                """
+                UPDATE client_mappings
+                SET bitdefender_company_ids = jsonb_build_array(BTRIM(bitdefender_company_id))
+                WHERE bitdefender_company_id IS NOT NULL
+                  AND BTRIM(bitdefender_company_id) <> ''
+                  AND jsonb_typeof(bitdefender_company_ids) = 'array'
+                  AND jsonb_array_length(bitdefender_company_ids) = 0;
+                """
             )
         )
         await db.commit()
@@ -150,6 +172,7 @@ async def _seed_default_templates() -> None:
                     show_plantao_obito=True,
                     show_bitdefender=True,
                     show_backups=True,
+                    section_texts={},
                     created_by="system@softlanti.com.br",
                 ),
                 ReportTemplate(
@@ -161,6 +184,7 @@ async def _seed_default_templates() -> None:
                     show_plantao_obito=False,
                     show_bitdefender=True,
                     show_backups=True,
+                    section_texts={},
                     created_by="system@softlanti.com.br",
                 ),
             ]
@@ -182,7 +206,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Softlan TI - Monthly Audit API",
-    version="2.8.0",
+    version="2.10.0",
     lifespan=lifespan,
     docs_url="/api/docs" if settings.APP_ENV != "production" else None,
     redoc_url=None,
@@ -227,4 +251,4 @@ app.include_router(justica_aberta_router, prefix="/api/v1")
 
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "service": "softlan-monthly-audit", "version": "2.8.0"}
+    return {"status": "ok", "service": "softlan-monthly-audit", "version": "2.10.0"}

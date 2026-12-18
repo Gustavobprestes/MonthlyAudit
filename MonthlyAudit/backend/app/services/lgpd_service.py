@@ -10,7 +10,6 @@ from app.models.domain import (
     AuditReportHistory,
     ClientAccount,
     ClientMapping,
-    UserAccount,
     WhatsappDispatchLog,
 )
 
@@ -51,14 +50,32 @@ def _sanitize_audit_details(details: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def get_privacy_notice_payload() -> dict[str, Any]:
-    """Retorna a política de privacidade e governança LGPD estruturada (Art. 9º Lei 13.709/2018)."""
+    """Retorna o Aviso de Privacidade em camadas (padrão ANPD / Art. 9º Lei 13.709/2018)."""
     return {
         "version": CURRENT_TERMS_VERSION,
-        "updated_at": "2026-12-15",
+        "updated_at": "2026-12-16",
         "controller": {
             "name": "Softlan TI — Engenharia, Infraestrutura e Segurança",
             "dpo_contact": "dpo@softdpo.com.br",
         },
+        "quick_summary": [
+            {
+                "label": "Papel no Tratamento",
+                "value": "Controladora dos dados internos da equipe Softlan TI e Operadora dos dados técnicos/cadastrais dos clientes.",
+            },
+            {
+                "label": "Dados Tratados",
+                "value": "Identificação corporativa SSO, dados cadastrais de titulares/serventias (CNS, CNPJ/CPF, contatos) e telemetria técnica de TI.",
+            },
+            {
+                "label": "Compartilhamento",
+                "value": "Restrito a operadores essenciais (Google Workspace, Digisac, GLPI, Bitdefender e Zabbix/B2). Sem venda ou uso publicitário.",
+            },
+            {
+                "label": "Retenção e Canal DPO",
+                "value": "Retenção padrão de 24 meses (ou prazo contratual). Atendimento ao titular via dpo@softdpo.com.br.",
+            },
+        ],
         "legal_bases": [
             {
                 "category": "Analistas e Administradores (@softlanti.com.br)",
@@ -69,6 +86,11 @@ def get_privacy_notice_payload() -> dict[str, Any]:
                 "category": "Titulares de Serventias e Contatos de Clientes",
                 "basis": "Execução de contrato de prestação de serviços de TI e auditoria mensal (Art. 7º, V da LGPD).",
                 "data_items": "Nome do titular, razão social, CNPJ/CPF, código CNS, e-mails e telefones WhatsApp para entrega de relatórios.",
+            },
+            {
+                "category": "Ativos Computacionais e Infraestrutura Gerenciada",
+                "basis": "Execução contratual e proteção da segurança da informação (Art. 7º, V e IX da LGPD).",
+                "data_items": "Hostname, IP interno, especificações de hardware, status EDR Bitdefender, rotinas Zabbix e chamados GLPI.",
             },
         ],
         "operators": [

@@ -33,6 +33,20 @@ function getDefaultReferenceMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
+function normalizeClientMapping(client: ClientMapping): ClientMapping {
+  const ids =
+    Array.isArray(client.bitdefender_company_ids) && client.bitdefender_company_ids.length > 0
+      ? client.bitdefender_company_ids
+      : client.bitdefender_company_id
+        ? [client.bitdefender_company_id]
+        : [];
+  return {
+    ...client,
+    bitdefender_company_ids: ids,
+    bitdefender_company_id: ids[0] ?? client.bitdefender_company_id ?? null,
+  };
+}
+
 export function useDashboardData({ isAdmin, onSwitchTab }: UseDashboardDataOptions) {
   const [clients, setClients] = useState<ClientMapping[]>([]);
   const [clientAccounts, setClientAccounts] = useState<ClientAccount[]>([]);
@@ -61,7 +75,7 @@ export function useDashboardData({ isAdmin, onSwitchTab }: UseDashboardDataOptio
         ? tone
         : /erro|falha|não foi possível|não conseguimos|inválid/i.test(message)
           ? "error"
-          : /sucesso|salvo|salva|enviado|conectad|atualizad|ativad|consolidada|criado|agendado|cadastrado|pronto|prontos|carregad|alterado/i.test(
+          : /sucesso|salvo|salva|enviado|conectad|atualizad|ativad|consolidada|criado|agendado|cadastrado|pronto|prontos|carregad|alterado|vinculad/i.test(
                 message
               )
             ? "success"
@@ -102,7 +116,7 @@ export function useDashboardData({ isAdmin, onSwitchTab }: UseDashboardDataOptio
       ]);
       if (!active) return;
 
-      setClients(cList || []);
+      setClients((cList || []).map(normalizeClientMapping));
       setClientAccounts(accList || []);
       setTemplates(tList || []);
       setHistory(hList || []);
@@ -307,13 +321,14 @@ export function useDashboardData({ isAdmin, onSwitchTab }: UseDashboardDataOptio
   };
 
   const handleClientSaved = (savedClient: ClientMapping, isEditing: boolean) => {
+    const normalized = normalizeClientMapping(savedClient);
     setClients((prev) => {
-      const exists = prev.some((c) => c.id === savedClient.id);
+      const exists = prev.some((c) => c.id === normalized.id);
       return exists
-        ? prev.map((c) => (c.id === savedClient.id ? savedClient : c))
-        : [...prev, savedClient];
+        ? prev.map((c) => (c.id === normalized.id ? normalized : c))
+        : [...prev, normalized];
     });
-    setSelectedClientId(String(savedClient.id));
+    setSelectedClientId(String(normalized.id));
     notify(isEditing ? "Cadastro do cliente atualizado!" : "Novo cliente salvo!", "success");
   };
 
@@ -387,6 +402,7 @@ export function useDashboardData({ isAdmin, onSwitchTab }: UseDashboardDataOptio
     show_backups: boolean;
     letterhead_id: number | null;
     default_executive_summary: string;
+    section_texts?: Record<string, string>;
   }) => {
     try {
       const saved = await apiFetch<ReportTemplate>("/api/v1/templates", {
@@ -412,6 +428,7 @@ export function useDashboardData({ isAdmin, onSwitchTab }: UseDashboardDataOptio
       show_backups: boolean;
       letterhead_id: number | null;
       default_executive_summary: string;
+      section_texts?: Record<string, string>;
     }
   ) => {
     try {

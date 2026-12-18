@@ -43,6 +43,10 @@ from app.schemas.audit import (
     TermsAcceptanceRequest,
     UserRoleUpdate,
 )
+from app.services.bitdefender_aggregator import (
+    collect_multi_company_security_audit,
+    resolve_bitdefender_company_ids,
+)
 from app.services.bitdefender_service import BitdefenderService
 from app.services.glpi_service import GLPIService
 from app.services.gmail_service import GmailService, encrypt_token
@@ -56,9 +60,13 @@ from app.services.lgpd_service import (
     purge_expired_retention_data,
     record_security_audit,
 )
-from app.services.pdf_service import generate_softlan_audit_pdf
+from app.services.pdf_service import (
+    build_audit_placeholders,
+    generate_softlan_audit_pdf,
+    resolve_placeholders,
+)
 from app.services.scheduler_service import execute_scheduled_job
-from app.services.zabbix_service import ZabbixService
+from app.services.zabbix_service import ZabbixService, build_normalized_backup_payload
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1")
@@ -130,6 +138,41 @@ def _normalize_provimento_cnj(prov: dict[str, Any] | None) -> dict[str, Any] | N
                 new_tasks.append(tk)
         normalized["tasks"] = new_tasks
     return normalized
+
+
+async def _resolve_holder_info(
+    db: AsyncSession, client_map: ClientMapping | None
+) -> dict[str, Any] | None:
+    """Busca os dados cadastrais do titular vinculado para preencher o laudo e os placeholders."""
+    if not client_map:
+        return None
+    account: ClientAccount | None = None
+    if client_map.client_account_id:
+        res = await db.execute(
+            select(ClientAccount).where(ClientAccount.id == client_map.client_account_id)
+        )
+        account = res.scalar_one_or_none()
+    if not account and client_map.glpi_entity_id is not None:
+        res = await db.execute(
+            select(ClientAccount)
+            .where(ClientAccount.glpi_entity_id == client_map.glpi_entity_id)
+            .limit(1)
+        )
+        account = res.scalar_one_or_none()
+    if not account:
+        return None
+    return {
+        "id": account.id,
+        "registry_class": account.registry_class,
+        "registry_type": account.registry_type,
+        "holder_name": account.holder_name,
+        "legal_name": account.legal_name,
+        "document_number": account.document_number,
+        "cns_code": account.cns_code,
+        "address": account.address,
+        "emails": list(account.emails or []),
+        "whatsapp_numbers": list(account.whatsapp_numbers or []),
+    }
 
 
 async def _collect_source_safely(
@@ -767,7 +810,12 @@ async def list_client_mappings(
     user: dict = Depends(get_current_user),
 ):
     res = await db.execute(select(ClientMapping).order_by(ClientMapping.display_name))
-    return res.scalars().all()
+    items = res.scalars().all()
+    for item in items:
+        resolved_ids = resolve_bitdefender_company_ids(item)
+        if resolved_ids != list(item.bitdefender_company_ids or []):
+            item.bitdefender_company_ids = resolved_ids
+    return items
 
 
 @router.post("/clients")
@@ -888,7 +936,14 @@ async def create_template(
     db: AsyncSession = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    tpl = ReportTemplate(**payload.model_dump(), created_by=admin["sub"])
+    data = payload.model_dump()
+    raw_texts = data.get("section_texts") or {}
+    data["section_texts"] = {
+        str(k): str(v).strip()
+        for k, v in raw_texts.items()
+        if v is not None and str(v).strip()
+    }
+    tpl = ReportTemplate(**data, created_by=admin["sub"])
     db.add(tpl)
     await db.commit()
     await db.refresh(tpl)
@@ -917,9 +972,21 @@ async def update_template(
         "show_backups",
         "letterhead_id",
         "default_executive_summary",
+        "section_texts",
     ):
         if field in payload:
-            setattr(tpl, field, payload[field])
+            if field == "section_texts" and isinstance(payload[field], dict):
+                setattr(
+                    tpl,
+                    field,
+                    {
+                        str(k): str(v).strip()
+                        for k, v in payload[field].items()
+                        if v is not None and str(v).strip()
+                    },
+                )
+            else:
+                setattr(tpl, field, payload[field])
 
     await db.commit()
     await db.refresh(tpl)
@@ -954,21 +1021,32 @@ async def collect_audit_preview(
     if not client_map:
         raise HTTPException(status_code=404, detail="Cliente não mapeado.")
 
+    holder_info = await _resolve_holder_info(db, client_map)
+    bd_company_ids = resolve_bitdefender_company_ids(client_map)
+
     glpi = GLPIService()
     bd = BitdefenderService()
     zbx = ZabbixService()
 
-    (glpi_raw, glpi_err), (bd_data, bd_err), (zbx_data, zbx_err) = await asyncio.gather(
+    (glpi_raw, glpi_err), (normalized_bd, bd_warnings), (zbx_data, zbx_err) = await asyncio.gather(
         _collect_source_safely("GLPI", glpi.collect_client_audit(client_map.glpi_entity_id, month)),
-        _collect_source_safely(
-            "Bitdefender", bd.collect_security_audit(client_map.bitdefender_company_id, month)
+        collect_multi_company_security_audit(
+            bd,
+            bd_company_ids,
+            month,
+            timeout_seconds=EXTERNAL_COLLECT_TIMEOUT_SECONDS,
         ),
         _collect_source_safely(
             "Zabbix", zbx.collect_backup_audit(client_map.zabbix_host_slug, month)
         ),
     )
 
-    collection_warnings = [err for err in (glpi_err, bd_err, zbx_err) if err]
+    collection_warnings: list[str] = []
+    if glpi_err:
+        collection_warnings.append(glpi_err)
+    collection_warnings.extend(bd_warnings)
+    if zbx_err:
+        collection_warnings.append(zbx_err)
 
     glpi_data: dict[str, Any] = (
         dict(glpi_raw)
@@ -985,64 +1063,11 @@ async def collect_audit_preview(
     provimento = _normalize_provimento_cnj(glpi_data.pop("provimento_cnj", None))
     plantao_obito = glpi_data.pop("plantao_obito", []) or []
 
-    normalized_backup = None
-    if zbx_data and isinstance(zbx_data, dict):
-        normalized_backup = {
-            "host_slug": zbx_data.get("host_slug", client_map.zabbix_host_slug or ""),
-            "overall_sla_percent": zbx_data.get("overall_sla_percent", 100.0),
-            "active_channels": zbx_data.get("active_channels") or [],
-            "disk_usage": zbx_data.get("disk_usage") or [],
-            "analyst_note": zbx_data.get(
-                "analyst_note",
-                "Rotinas de cópia de segurança auditadas via telemetria Zabbix / Backblaze B2.",
-            ),
-            "error": zbx_data.get("error") or zbx_err,
-        }
-    elif zbx_err and client_map.zabbix_host_slug:
-        normalized_backup = {
-            "host_slug": client_map.zabbix_host_slug,
-            "overall_sla_percent": 0.0,
-            "active_channels": [],
-            "disk_usage": [],
-            "analyst_note": "Falha temporária na coleta de backups.",
-            "error": zbx_err,
-        }
-
-    normalized_bd = None
-    if bd_data and isinstance(bd_data, dict):
-        normalized_bd = {
-            "total_endpoints": bd_data.get("total_endpoints", 0),
-            "managed_endpoints": bd_data.get("managed_endpoints", 0),
-            "clean_endpoints": bd_data.get("clean_endpoints", 0),
-            "endpoints_with_issues": bd_data.get("endpoints_with_issues", 0),
-            "quarantine_items": bd_data.get("quarantine_items", 0),
-            "total_blocked_events": bd_data.get("total_blocked_events", 0),
-            "security_health_percent": bd_data.get("security_health_percent", 100.0),
-            "total_seats": bd_data.get("total_seats", bd_data.get("total_endpoints", 0)),
-            "used_seats": bd_data.get("used_seats", bd_data.get("managed_endpoints", 0)),
-            "expiration_date": bd_data.get("expiration_date", "Não informada"),
-            "product_name": bd_data.get("product_name", "GravityZone"),
-            "endpoints": bd_data.get("endpoints") or [],
-            "threat_events": bd_data.get("threat_events") or [],
-            "error": bd_data.get("error") or bd_err,
-        }
-    elif bd_err and client_map.bitdefender_company_id:
-        normalized_bd = {
-            "total_endpoints": 0,
-            "managed_endpoints": 0,
-            "clean_endpoints": 0,
-            "endpoints_with_issues": 0,
-            "quarantine_items": 0,
-            "total_blocked_events": 0,
-            "security_health_percent": 0.0,
-            "total_seats": 0,
-            "used_seats": 0,
-            "expiration_date": "Indisponível",
-            "product_name": "GravityZone",
-            "endpoints": [],
-            "threat_events": [],
-            "error": bd_err,
-        }
+    normalized_backup = build_normalized_backup_payload(
+        zbx_data if isinstance(zbx_data, dict) else None,
+        fallback_slug=client_map.zabbix_host_slug,
+        zbx_err=zbx_err,
+    )
 
     glpi_machines = (glpi_data.get("inventory") or {}).get("machines") or []
     bd_endpoints = (normalized_bd or {}).get("endpoints") or []
@@ -1054,6 +1079,8 @@ async def collect_audit_preview(
         "reference_month": month,
         "template_name": "Padrão Completo Softlan TI",
         "letterhead_id": None,
+        "holder_info": holder_info,
+        "section_texts": {},
         "show_glpi_tickets": True,
         "show_glpi_inventory": True,
         "show_provimento_cnj": bool(provimento and provimento.get("has_project")),
@@ -1083,6 +1110,14 @@ async def export_audit_pdf(
     data_dict = payload.model_dump()
     if data_dict.get("provimento_cnj"):
         data_dict["provimento_cnj"] = _normalize_provimento_cnj(data_dict["provimento_cnj"])
+
+    if not data_dict.get("holder_info"):
+        map_res = await db.execute(
+            select(ClientMapping).where(ClientMapping.id == payload.client_mapping_id)
+        )
+        client_map = map_res.scalar_one_or_none()
+        data_dict["holder_info"] = await _resolve_holder_info(db, client_map)
+
     letterhead = await _resolve_letterhead(db, payload.letterhead_id)
     pdf_bytes, sha256_hash = generate_softlan_audit_pdf(
         data_dict, generated_by=user["name"], letterhead=letterhead
@@ -1181,9 +1216,17 @@ async def reprint_history_pdf(
     if not record:
         raise HTTPException(status_code=404, detail="Relatório histórico não encontrado.")
 
-    letterhead = await _resolve_letterhead(db, record.snapshot_payload.get("letterhead_id"))
+    snapshot = dict(record.snapshot_payload or {})
+    if not snapshot.get("holder_info"):
+        map_res = await db.execute(
+            select(ClientMapping).where(ClientMapping.id == record.client_mapping_id)
+        )
+        client_map = map_res.scalar_one_or_none()
+        snapshot["holder_info"] = await _resolve_holder_info(db, client_map)
+
+    letterhead = await _resolve_letterhead(db, snapshot.get("letterhead_id"))
     pdf_bytes, _ = generate_softlan_audit_pdf(
-        record.snapshot_payload, generated_by=record.generated_by, letterhead=letterhead
+        snapshot, generated_by=record.generated_by, letterhead=letterhead
     )
     logger.info("AUDIT_EVENT action=reprint_pdf history_id=%s month=%s", record.id, record.reference_month)
     await record_security_audit(
@@ -1246,20 +1289,29 @@ async def send_history_pdf_email(
         else payload.include_signature_card
     )
 
-    letterhead = await _resolve_letterhead(db, record.snapshot_payload.get("letterhead_id"))
+    snapshot = dict(record.snapshot_payload or {})
+    if not snapshot.get("holder_info"):
+        map_res = await db.execute(
+            select(ClientMapping).where(ClientMapping.id == record.client_mapping_id)
+        )
+        client_map = map_res.scalar_one_or_none()
+        snapshot["holder_info"] = await _resolve_holder_info(db, client_map)
+
+    letterhead = await _resolve_letterhead(db, snapshot.get("letterhead_id"))
     pdf_bytes, _ = generate_softlan_audit_pdf(
-        record.snapshot_payload, generated_by=record.generated_by, letterhead=letterhead
+        snapshot, generated_by=record.generated_by, letterhead=letterhead
     )
 
     safe_client = _safe_filename_part(record.client_name)
     filename = f"Auditoria_SoftlanTI_{record.reference_month}_{safe_client}.pdf"
 
-    subject = payload.subject.replace("{cliente}", record.client_name).replace(
-        "{mes}", record.reference_month
+    placeholders = build_audit_placeholders(
+        snapshot,
+        generated_by=record.generated_by,
+        sha256_hash=record.sha256_hash,
     )
-    body = payload.body.replace("{cliente}", record.client_name).replace(
-        "{mes}", record.reference_month
-    )
+    subject = resolve_placeholders(payload.subject, placeholders)
+    body = resolve_placeholders(payload.body, placeholders)
 
     try:
         await GmailService().send_pdf_email(

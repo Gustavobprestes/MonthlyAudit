@@ -21,6 +21,8 @@ class UserAccount(Base):
     gmail_refresh_token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     gmail_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     email_signature_data: Mapped[str | None] = mapped_column(Text, nullable=True)
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    terms_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     last_login: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -42,6 +44,7 @@ class SystemIntegrationConfig(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
 
 class ClientAccount(Base):
     """Cadastro de informações do titular da serventia extrajudicial ou conta corporativa."""
@@ -65,8 +68,9 @@ class ClientAccount(Base):
     created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+
 class ClientMapping(Base):
-    """Mapeia a identidade unificada do cliente entre GLPI, Bitdefender, Zabbix e Conta do Titular."""
+    """Mapeia a identidade unificada do cliente entre GLPI, Bitdefender (1 ou N entidades), Zabbix e Titular."""
 
     __tablename__ = "client_mappings"
 
@@ -74,6 +78,7 @@ class ClientMapping(Base):
     glpi_entity_id: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     bitdefender_company_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    bitdefender_company_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
     zabbix_host_slug: Mapped[str | None] = mapped_column(String(128), nullable=True)
     is_cartorio: Mapped[bool] = mapped_column(Boolean, default=True)
     client_account_id: Mapped[int | None] = mapped_column(
@@ -99,7 +104,7 @@ class PdfLetterhead(Base):
 
 
 class ReportTemplate(Base):
-    """Padrões reutilizáveis de relatórios."""
+    """Padrões reutilizáveis de relatórios com textos personalizáveis por numeração."""
 
     __tablename__ = "report_templates"
 
@@ -116,6 +121,7 @@ class ReportTemplate(Base):
         ForeignKey("pdf_letterheads.id", ondelete="SET NULL"), nullable=True
     )
     default_executive_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    section_texts: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, nullable=False)
     created_by: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

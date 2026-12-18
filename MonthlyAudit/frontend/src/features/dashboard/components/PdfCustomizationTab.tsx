@@ -1,14 +1,18 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BookmarkCheck,
   Check,
+  ChevronDown,
+  ChevronUp,
   Eye,
   FileImage,
+  FileText,
   ImagePlus,
   MessageSquareText,
   Pencil,
   Plus,
+  Sparkles,
   Star,
   Trash2,
   X,
@@ -27,6 +31,13 @@ import type {
   ReportTemplate,
   WhatsappMessageTemplate,
 } from "../../../types/audit";
+import {
+  appendPlaceholder,
+  computeSectionNumbers,
+  REPORT_PLACEHOLDER_GROUPS,
+  REPORT_SECTION_DEFINITIONS,
+  type SectionTextKey,
+} from "../reportPlaceholders";
 
 interface PdfCustomizationTabProps {
   templates: ReportTemplate[];
@@ -43,6 +54,7 @@ interface PdfCustomizationTabProps {
     show_backups: boolean;
     letterhead_id: number | null;
     default_executive_summary: string;
+    section_texts?: Record<string, string>;
   }) => Promise<void>;
   onUpdateTemplate: (
     tpl: ReportTemplate,
@@ -56,6 +68,7 @@ interface PdfCustomizationTabProps {
       show_backups: boolean;
       letterhead_id: number | null;
       default_executive_summary: string;
+      section_texts?: Record<string, string>;
     }
   ) => Promise<void>;
   onDeleteTemplate: (tpl: ReportTemplate) => void;
@@ -72,7 +85,7 @@ interface PdfCustomizationTabProps {
 }
 
 const DEFAULT_WA_BODY =
-  "Olá, *{titular}*! Segue em anexo o Relatório Executivo de Auditoria Técnica Mensal referente à competência *{competencia}* ({cliente}).\n\nCódigo de integridade SHA-256: `{hash}`\nAtenciosamente,\n*Equipe Softlan TI*";
+  "Olá, *{titular}*! Segue em anexo o Relatório Executivo de Auditoria Técnica Mensal referente à competência *{competencia}* ({cliente} — CNS {cns}).\n\nCódigo de integridade SHA-256: `{hash}`\nAtenciosamente,\n*Equipe Softlan TI*";
 
 function normalizeLetterheadToA4(
   sourceUrl: string,
@@ -185,6 +198,9 @@ export function PdfCustomizationTab({
   const [tplName, setTplName] = useState("");
   const [tplLetterheadId, setTplLetterheadId] = useState<string>("");
   const [tplSummary, setTplSummary] = useState("");
+  const [tplSectionTexts, setTplSectionTexts] = useState<Record<string, string>>({});
+  const [activePdfField, setActivePdfField] = useState<"summary" | SectionTextKey>("conclusion");
+  const [showSectionTextsEditor, setShowSectionTextsEditor] = useState(true);
   const [tplGlpiTickets, setTplGlpiTickets] = useState(true);
   const [tplPlantaoObito, setTplPlantaoObito] = useState(true);
   const [tplProvimentoCnj, setTplProvimentoCnj] = useState(true);
@@ -200,6 +216,38 @@ export function PdfCustomizationTab({
   const [waBody, setWaBody] = useState(DEFAULT_WA_BODY);
   const [waIsDefault, setWaIsDefault] = useState(false);
   const [savingWa, setSavingWa] = useState(false);
+
+  const templateSectionNumbers = useMemo(
+    () =>
+      computeSectionNumbers({
+        hasExecutiveSection: true,
+        show_bitdefender: tplBitdefender,
+        show_backups: tplBackups,
+        show_glpi_tickets: tplGlpiTickets,
+        show_plantao_obito: tplPlantaoObito,
+        show_provimento_cnj: tplProvimentoCnj,
+        show_glpi_inventory: tplInventory,
+      }),
+    [
+      tplBitdefender,
+      tplBackups,
+      tplGlpiTickets,
+      tplPlantaoObito,
+      tplProvimentoCnj,
+      tplInventory,
+    ]
+  );
+
+  const handleInsertPdfPlaceholder = (token: string) => {
+    if (activePdfField === "summary") {
+      setTplSummary((prev) => appendPlaceholder(prev, token));
+      return;
+    }
+    setTplSectionTexts((prev) => ({
+      ...prev,
+      [activePdfField]: appendPlaceholder(prev[activePdfField] || "", token),
+    }));
+  };
 
   const applyA4Normalization = async (rawUrl: string, mode: "contain" | "cover") => {
     try {
@@ -274,6 +322,8 @@ export function PdfCustomizationTab({
     setTplName("");
     setTplLetterheadId("");
     setTplSummary("");
+    setTplSectionTexts({});
+    setActivePdfField("conclusion");
     setTplGlpiTickets(true);
     setTplPlantaoObito(true);
     setTplProvimentoCnj(true);
@@ -287,6 +337,8 @@ export function PdfCustomizationTab({
     setTplName(tpl.name);
     setTplLetterheadId(tpl.letterhead_id ? String(tpl.letterhead_id) : "");
     setTplSummary(tpl.default_executive_summary || "");
+    setTplSectionTexts(tpl.section_texts ? { ...tpl.section_texts } : {});
+    setShowSectionTextsEditor(true);
     setTplGlpiTickets(tpl.show_glpi_tickets);
     setTplPlantaoObito(tpl.show_plantao_obito ?? true);
     setTplProvimentoCnj(tpl.show_provimento_cnj);
@@ -303,6 +355,13 @@ export function PdfCustomizationTab({
     }
     setSavingTpl(true);
     try {
+      const cleanedSections: Record<string, string> = {};
+      for (const [k, v] of Object.entries(tplSectionTexts)) {
+        if (v && v.trim()) {
+          cleanedSections[k] = v.trim();
+        }
+      }
+
       const payload = {
         name: tplName.trim(),
         show_glpi_tickets: tplGlpiTickets,
@@ -313,6 +372,7 @@ export function PdfCustomizationTab({
         show_backups: tplBackups,
         letterhead_id: tplLetterheadId ? Number(tplLetterheadId) : null,
         default_executive_summary: tplSummary.trim(),
+        section_texts: cleanedSections,
       };
 
       if (editingTplId) {
@@ -400,6 +460,14 @@ export function PdfCustomizationTab({
 
   const getLetterheadName = (id?: number | null) =>
     id ? letterheads.find((lh) => lh.id === id)?.name || `Timbrado #${id}` : "Sem timbrado (Padrão)";
+
+  const activeFieldLabel = useMemo(() => {
+    if (activePdfField === "summary") return "Parecer Executivo Padrão";
+    const found = REPORT_SECTION_DEFINITIONS.find((d) => d.key === activePdfField);
+    if (!found) return "Seção selecionada";
+    const num = templateSectionNumbers[found.key];
+    return num ? `${num}. ${found.title}` : found.title;
+  }, [activePdfField, templateSectionNumbers]);
 
   return (
     <motion.div
@@ -500,7 +568,7 @@ export function PdfCustomizationTab({
                   onChange={(e) => setLhHideHeader(e.target.checked)}
                   className="w-4 h-4 accent-[var(--accent)] rounded cursor-pointer"
                 />
-                <span>Usar cabeçalho enxuto (ocultar banner escuro padrão)</span>
+                <span>Usar cabeçalho enxuto (ocultar banner padrão)</span>
               </label>
 
               <label className="inline-flex items-center gap-2 cursor-pointer select-none">
@@ -510,7 +578,7 @@ export function PdfCustomizationTab({
                   onChange={(e) => setLhHideFooter(e.target.checked)}
                   className="w-4 h-4 accent-[var(--accent)] rounded cursor-pointer"
                 />
-                <span>Ocultar endereço padrão no rodapé</span>
+                <span>Ocultar rodapé padrão do PDF</span>
               </label>
             </div>
 
@@ -569,8 +637,8 @@ export function PdfCustomizationTab({
                 style={{
                   top: `${(lhMarginTop / 297) * 100}%`,
                   bottom: `${(lhMarginBottom / 297) * 100}%`,
-                  left: `${(14 / 210) * 100}%`,
-                  right: `${(14 / 210) * 100}%`,
+                  left: `${(15 / 210) * 100}%`,
+                  right: `${(15 / 210) * 100}%`,
                 }}
                 className="absolute border border-dashed border-orange-500/80 bg-white/70 backdrop-blur-[1px] p-2 flex flex-col justify-between pointer-events-none"
               >
@@ -666,17 +734,17 @@ export function PdfCustomizationTab({
         )}
       </section>
 
-      {/* 2. Modelos de Relatório & Parecer Executivo */}
+      {/* 2. Modelos de Relatório & Textos Padrão por Numeração */}
       <section className="squircle-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold flex items-center gap-2">
               <BookmarkCheck className="w-5 h-5 theme-accent-text" />
-              Modelos de Relatório &amp; Parecer Executivo ({templates.length})
+              Modelos de Relatório &amp; Textos Padrão por Numeração ({templates.length})
             </h2>
             <p className="text-xs theme-text-muted">
-              Configure quais blocos entram no relatório, qual papel timbrado é aplicado por padrão
-              e o texto do parecer executivo.
+              Configure os pilares ativos, o papel timbrado e personalize o texto padrão de cada
+              seção numerada (incluindo Conclusão e Termo de Conformidade) com variáveis dinâmicas.
             </p>
           </div>
 
@@ -691,7 +759,7 @@ export function PdfCustomizationTab({
           )}
         </div>
 
-        <form onSubmit={handleSubmitTemplate} className="p-4 sm:p-5 rounded-2xl theme-pill space-y-4">
+        <form onSubmit={handleSubmitTemplate} className="p-4 sm:p-5 rounded-2xl theme-pill space-y-5">
           <div className="grid md:grid-cols-12 gap-4">
             <div className="md:col-span-6">
               <label className="block text-xs font-semibold mb-1.5">Nome do Modelo *</label>
@@ -756,18 +824,156 @@ export function PdfCustomizationTab({
             </div>
           </div>
 
+          {/* Barra Interativa de Placeholders Dinâmicos */}
+          <div
+            className="p-3.5 rounded-xl border space-y-2.5"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 theme-accent-text" />
+                Inserir Placeholder no Campo Selecionado:
+              </span>
+              <span className="text-[11px] font-mono theme-accent-text font-semibold">
+                Campo ativo: {activeFieldLabel}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {REPORT_PLACEHOLDER_GROUPS.map((grp) => (
+                <div key={grp.group} className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-mono uppercase tracking-wider theme-text-muted mr-1">
+                    {grp.group}:
+                  </span>
+                  {grp.items.map((item) => (
+                    <button
+                      key={item.token}
+                      type="button"
+                      onClick={() => handleInsertPdfPlaceholder(item.token)}
+                      title={item.label}
+                      className="px-2 py-0.5 rounded-md text-[11px] font-mono border hover:opacity-90 transition cursor-pointer"
+                      style={{
+                        backgroundColor: "var(--bg-elevated)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                    >
+                      {item.token}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold mb-1.5">
-              Parecer Executivo Padrão (Editável a cada emissão)
+              Parecer Executivo Padrão (Quadro de Síntese Gerencial — Editável a cada emissão)
             </label>
             <textarea
               data-lenis-prevent
-              rows={4}
+              rows={3}
               value={tplSummary}
+              onFocus={() => setActivePdfField("summary")}
               onChange={(e) => setTplSummary(e.target.value)}
-              placeholder="Deixe em branco para manter a síntese automática ou escreva um parecer padrão..."
+              placeholder="Ex: Durante a competência {competencia}, acompanhamos a infraestrutura de {cliente} (CNS {cns}), mantendo {estacoes_protegidas} estações protegidas e {sla_suporte} de SLA nos atendimentos."
               className="w-full theme-input p-3.5 text-xs leading-relaxed"
             />
+          </div>
+
+          {/* Textos Padrão por Numeração */}
+          <div
+            className="pt-3 border-t space-y-3"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 theme-accent-text" />
+                  Textos Padrão por Numeração do Laudo
+                </h3>
+                <p className="text-[11px] theme-text-muted">
+                  Deixe em branco para usar o texto institucional padrão da SoftlanTI ou preencha
+                  para personalizar a seção no modelo.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSectionTextsEditor((v) => !v)}
+                className="ui-btn ui-btn-sm ui-btn-secondary"
+              >
+                {showSectionTextsEditor ? (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" /> Recolher Seções
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" /> Expandir Seções
+                  </>
+                )}
+              </button>
+            </div>
+
+            {showSectionTextsEditor && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                {REPORT_SECTION_DEFINITIONS.map((def) => {
+                  const isSectionEnabled =
+                    def.alwaysNumbered ||
+                    def.isSubBox ||
+                    (def.toggleFlag === "show_bitdefender" && tplBitdefender) ||
+                    (def.toggleFlag === "show_backups" && tplBackups) ||
+                    (def.toggleFlag === "show_glpi_tickets" && tplGlpiTickets) ||
+                    (def.toggleFlag === "show_plantao_obito" && tplPlantaoObito) ||
+                    (def.toggleFlag === "show_provimento_cnj" && tplProvimentoCnj) ||
+                    (def.toggleFlag === "show_glpi_inventory" && tplInventory);
+
+                  if (!isSectionEnabled) return null;
+
+                  const dynamicNumber = templateSectionNumbers[def.key];
+                  const headingLabel = dynamicNumber
+                    ? `${dynamicNumber}. ${def.title}`
+                    : def.title;
+                  const isFocused = activePdfField === def.key;
+
+                  return (
+                    <div
+                      key={def.key}
+                      className="p-3.5 rounded-xl border space-y-1.5 transition"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: isFocused ? "var(--accent)" : "var(--border-subtle)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">{headingLabel}</span>
+                        {tplSectionTexts[def.key]?.trim() && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[10px] font-bold">
+                            Personalizado
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] theme-text-muted">{def.description}</p>
+                      <textarea
+                        data-lenis-prevent
+                        rows={3}
+                        value={tplSectionTexts[def.key] || ""}
+                        onFocus={() => setActivePdfField(def.key)}
+                        onChange={(e) =>
+                          setTplSectionTexts((prev) => ({
+                            ...prev,
+                            [def.key]: e.target.value,
+                          }))
+                        }
+                        placeholder={def.defaultPlaceholder}
+                        className="w-full theme-input p-2.5 text-xs leading-relaxed"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end">
@@ -783,44 +989,56 @@ export function PdfCustomizationTab({
         </form>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {templates.map((tpl) => (
-            <div
-              key={tpl.id}
-              className="p-4 rounded-2xl theme-pill interactive-card flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-bold leading-snug">{tpl.name}</h3>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => startEditTemplate(tpl)}
-                      className="ui-btn ui-btn-sm ui-btn-secondary px-2"
-                      title="Editar modelo"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteTemplate(tpl)}
-                      className="ui-btn ui-btn-sm ui-btn-secondary px-2 hover:bg-red-500/20 text-red-500"
-                      title="Excluir modelo"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+          {templates.map((tpl) => {
+            const customSectionsCount = Object.values(tpl.section_texts || {}).filter((v) =>
+              Boolean(v && v.trim())
+            ).length;
+            return (
+              <div
+                key={tpl.id}
+                className="p-4 rounded-2xl theme-pill interactive-card flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-bold leading-snug">{tpl.name}</h3>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEditTemplate(tpl)}
+                        className="ui-btn ui-btn-sm ui-btn-secondary px-2"
+                        title="Editar modelo e textos por numeração"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteTemplate(tpl)}
+                        className="ui-btn ui-btn-sm ui-btn-secondary px-2 hover:bg-red-500/20 text-red-500"
+                        title="Excluir modelo"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <div className="text-[11px] font-mono theme-accent-text">
-                  Timbrado: {getLetterheadName(tpl.letterhead_id)}
-                </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                    <span className="theme-accent-text">
+                      Timbrado: {getLetterheadName(tpl.letterhead_id)}
+                    </span>
+                    {customSectionsCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-sans font-bold text-[10px]">
+                        {customSectionsCount} seção(ões) editada(s)
+                      </span>
+                    )}
+                  </div>
 
-                <p className="text-xs theme-text-muted line-clamp-3 leading-relaxed">
-                  {tpl.default_executive_summary || "Síntese gerencial dinâmica por competência."}
-                </p>
+                  <p className="text-xs theme-text-muted line-clamp-3 leading-relaxed">
+                    {tpl.default_executive_summary || "Síntese gerencial dinâmica por competência."}
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -833,10 +1051,8 @@ export function PdfCustomizationTab({
               Modelos de Envio Padrão — WhatsApp / Digisac ({whatsappTemplates.length})
             </h2>
             <p className="text-xs theme-text-muted">
-              Crie mensagens padrão personalizadas com variáveis dinâmicas (
-              <code>{"{titular}"}</code>, <code>{"{cliente}"}</code>,{" "}
-              <code>{"{competencia}"}</code> e <code>{"{hash}"}</code>) para envios manuais, em
-              lote e agendados.
+              Crie mensagens padrão personalizadas clicando nos placeholders dinâmicos abaixo para
+              envios manuais, em lote e agendados.
             </p>
           </div>
 
@@ -884,15 +1100,34 @@ export function PdfCustomizationTab({
             </div>
           </div>
 
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold flex items-center gap-1.5">
                 <MessageSquareText className="w-3.5 h-3.5 text-emerald-500" />
                 Texto da Mensagem Padrão *
               </label>
-              <span className="text-[11px] font-mono text-emerald-400">
-                Placeholders: {"{titular}"} • {"{cliente}"} • {"{competencia}"} • {"{hash}"}
-              </span>
+              <div className="flex flex-wrap gap-1">
+                {[
+                  "{titular}",
+                  "{cliente}",
+                  "{cns}",
+                  "{endereco}",
+                  "{competencia}",
+                  "{codigo_relatorio}",
+                  "{estacoes_protegidas}",
+                  "{sla_suporte}",
+                  "{hash}",
+                ].map((tok) => (
+                  <button
+                    key={tok}
+                    type="button"
+                    onClick={() => setWaBody((prev) => appendPlaceholder(prev, tok))}
+                    className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-mono text-[10px] hover:bg-emerald-500/25 cursor-pointer"
+                  >
+                    {tok}
+                  </button>
+                ))}
+              </div>
             </div>
             <textarea
               data-lenis-prevent
@@ -1035,8 +1270,8 @@ export function PdfCustomizationTab({
                     style={{
                       top: `${(previewModalLh.margin_top_mm / 297) * 100}%`,
                       bottom: `${(previewModalLh.margin_bottom_mm / 297) * 100}%`,
-                      left: `${(14 / 210) * 100}%`,
-                      right: `${(14 / 210) * 100}%`,
+                      left: `${(15 / 210) * 100}%`,
+                      right: `${(15 / 210) * 100}%`,
                     }}
                     className="absolute border border-dashed border-orange-500/85 bg-white/75 p-3 flex flex-col justify-between text-slate-900 pointer-events-none"
                   >

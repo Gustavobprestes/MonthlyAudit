@@ -18,6 +18,7 @@ import {
   UserCheck,
   UserPlus,
 } from "lucide-react";
+import { BitdefenderEntitiesModal } from "../../../components/BitdefenderEntitiesModal";
 import { SendHistoryWhatsappModal } from "../../../components/SendHistoryWhatsappModal";
 import {
   EmptyAuditStudioIllustration,
@@ -25,7 +26,6 @@ import {
 } from "../../../components/SoftlanSystemIcons";
 import type { ToastTone } from "../../../components/ToastStack";
 import { pageTransitionVariants } from "../../../lib/motion";
-import { normalizeSearch } from "../constants";
 import type {
   ClientAccount,
   ClientMapping,
@@ -33,6 +33,7 @@ import type {
   ReportTemplate,
   WhatsappMessageTemplate,
 } from "../../../types/audit";
+import { normalizeSearch } from "../constants";
 
 interface EcosystemsTabProps {
   clients: ClientMapping[];
@@ -47,10 +48,24 @@ interface EcosystemsTabProps {
   onCreateClient: () => void;
   onEditClient: (client: ClientMapping) => void;
   onDeleteClient: (client: ClientMapping) => void;
+  onClientUpdated?: (client: ClientMapping) => void;
   onNotify?: (msg: string, tone?: ToastTone) => void;
 }
 
 type EcoFilterMode = "all" | "cnj" | "with-holder" | "without-holder";
+
+function getClientBitdefenderIds(c: ClientMapping): string[] {
+  if (Array.isArray(c.bitdefender_company_ids) && c.bitdefender_company_ids.length > 0) {
+    return c.bitdefender_company_ids.map((id) => id.trim()).filter(Boolean);
+  }
+  if (c.bitdefender_company_id && c.bitdefender_company_id.trim()) {
+    return c.bitdefender_company_id
+      .split(/[,;]/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
 
 export function EcosystemsTab({
   clients,
@@ -65,6 +80,7 @@ export function EcosystemsTab({
   onCreateClient,
   onEditClient,
   onDeleteClient,
+  onClientUpdated,
   onNotify,
 }: EcosystemsTabProps) {
   const [search, setSearch] = useState("");
@@ -73,6 +89,17 @@ export function EcosystemsTab({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
   const [whatsappClientTarget, setWhatsappClientTarget] = useState<ClientMapping | null>(null);
+  const [bdModalClient, setBdModalClient] = useState<ClientMapping | null>(null);
+  const [localOverrides, setLocalOverrides] = useState<Record<number, ClientMapping>>({});
+
+  useEffect(() => {
+    setLocalOverrides({});
+  }, [clients]);
+
+  const effectiveClients = useMemo(
+    () => clients.map((c) => localOverrides[c.id] ?? c),
+    [clients, localOverrides]
+  );
 
   const accountById = useMemo(() => {
     const map = new Map<number, ClientAccount>();
@@ -101,15 +128,16 @@ export function EcosystemsTab({
 
   const filteredClients = useMemo(() => {
     const term = normalizeSearch(search);
-    return clients.filter((c) => {
+    return effectiveClients.filter((c) => {
       const linked = resolveAccount(c);
       if (filterMode === "cnj" && !c.is_cartorio) return false;
       if (filterMode === "with-holder" && !linked) return false;
       if (filterMode === "without-holder" && linked) return false;
 
       if (!term) return true;
+      const bdIds = getClientBitdefenderIds(c);
       const haystack = normalizeSearch(
-        `${c.display_name} ${c.glpi_entity_id} ${c.bitdefender_company_id || ""} ${
+        `${c.display_name} ${c.glpi_entity_id} ${bdIds.join(" ")} ${
           c.zabbix_host_slug || ""
         } ${linked?.holder_name || ""} ${linked?.cns_code || ""} ${(linked?.emails || []).join(" ")} ${
           (linked?.whatsapp_numbers || []).join(" ")
@@ -117,7 +145,7 @@ export function EcosystemsTab({
       );
       return term.split(/\s+/).every((token) => haystack.includes(token));
     });
-  }, [clients, search, filterMode, accountById, accountByGlpi]);
+  }, [effectiveClients, search, filterMode, accountById, accountByGlpi]);
 
   useEffect(() => {
     setPage(1);
@@ -130,10 +158,13 @@ export function EcosystemsTab({
     return filteredClients.slice(start, start + pageSize);
   }, [filteredClients, currentPage, pageSize]);
 
-  const totalCnj = useMemo(() => clients.filter((c) => c.is_cartorio).length, [clients]);
+  const totalCnj = useMemo(
+    () => effectiveClients.filter((c) => c.is_cartorio).length,
+    [effectiveClients]
+  );
   const totalWithHolder = useMemo(
-    () => clients.filter((c) => Boolean(resolveAccount(c))).length,
-    [clients, accountById, accountByGlpi]
+    () => effectiveClients.filter((c) => Boolean(resolveAccount(c))).length,
+    [effectiveClients, accountById, accountByGlpi]
   );
 
   const enrichedWhatsappClient = useMemo(() => {
@@ -141,6 +172,11 @@ export function EcosystemsTab({
     const acc = resolveAccount(whatsappClientTarget);
     return acc ? { ...whatsappClientTarget, client_account: acc } : whatsappClientTarget;
   }, [whatsappClientTarget, accountById, accountByGlpi]);
+
+  const handleBitdefenderEntitiesSaved = (updated: ClientMapping) => {
+    setLocalOverrides((prev) => ({ ...prev, [updated.id]: updated }));
+    onClientUpdated?.(updated);
+  };
 
   return (
     <>
@@ -158,7 +194,7 @@ export function EcosystemsTab({
               Total de Ecossistemas
             </div>
             <div className="text-2xl sm:text-3xl font-black tabular-nums-strict theme-accent-text mt-1">
-              {clients.length}
+              {effectiveClients.length}
             </div>
           </div>
 
@@ -185,7 +221,7 @@ export function EcosystemsTab({
               Pendentes de Titular
             </div>
             <div className="text-2xl sm:text-3xl font-black tabular-nums-strict text-amber-400 mt-1">
-              {Math.max(0, clients.length - totalWithHolder)}
+              {Math.max(0, effectiveClients.length - totalWithHolder)}
             </div>
           </div>
         </section>
@@ -196,10 +232,11 @@ export function EcosystemsTab({
               <Database className="w-5 h-5 theme-accent-text shrink-0" />
               <div>
                 <h2 className="text-lg font-bold">
-                  Ecossistemas ({filteredClients.length} de {clients.length})
+                  Ecossistemas ({filteredClients.length} de {effectiveClients.length})
                 </h2>
                 <p className="text-xs theme-text-muted">
-                  Vínculos unificados entre GLPI, Bitdefender, Zabbix e Titular da Serventia.
+                  Vínculos unificados entre GLPI, Bitdefender (suporte a múltiplas entidades), Zabbix
+                  e Titular da Serventia.
                 </p>
               </div>
             </div>
@@ -315,6 +352,7 @@ export function EcosystemsTab({
                 <tbody className="divide-y divide-current/10">
                   {paginatedClients.map((c) => {
                     const linked = resolveAccount(c);
+                    const bdIds = getClientBitdefenderIds(c);
                     return (
                       <tr key={c.id} className="hover:bg-[var(--bg-hover)] transition-colors">
                         <td className="py-3 pr-4">
@@ -363,12 +401,24 @@ export function EcosystemsTab({
                           #{c.glpi_entity_id}
                         </td>
 
-                        <td className="py-3 pr-4 font-mono whitespace-nowrap max-w-[150px] truncate">
-                          {c.bitdefender_company_id ? (
-                            <span className="text-emerald-500">Vinculado</span>
-                          ) : (
-                            <span className="theme-text-muted">—</span>
-                          )}
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setBdModalClient(c)}
+                            title="Clique para vincular 1 ou mais entidades do Bitdefender"
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono text-[11px] transition cursor-pointer ${
+                              bdIds.length > 0
+                                ? "bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 font-semibold"
+                                : "theme-pill theme-text-muted hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            <Shield className="w-3 h-3 shrink-0" />
+                            {bdIds.length > 1
+                              ? `${bdIds.length} entidades`
+                              : bdIds.length === 1
+                                ? "1 entidade"
+                                : "+ Vincular"}
+                          </button>
                         </td>
 
                         <td className="py-3 pr-4 font-mono whitespace-nowrap">
@@ -433,6 +483,7 @@ export function EcosystemsTab({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
               {paginatedClients.map((c) => {
                 const linked = resolveAccount(c);
+                const bdIds = getClientBitdefenderIds(c);
                 return (
                   <div
                     key={c.id}
@@ -455,9 +506,19 @@ export function EcosystemsTab({
                         </div>
                         <div className="flex items-center gap-2">
                           <Shield className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                          <span className="truncate">
-                            Bitdefender: {c.bitdefender_company_id ? "Vinculado" : "Não vinculado"}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setBdModalClient(c)}
+                            className="truncate text-left hover:underline cursor-pointer text-emerald-500 font-semibold"
+                            title="Gerenciar entidades Bitdefender"
+                          >
+                            Bitdefender:{" "}
+                            {bdIds.length > 1
+                              ? `${bdIds.length} entidades`
+                              : bdIds.length === 1
+                                ? "1 entidade (gerenciar)"
+                                : "+ Vincular entidades"}
+                          </button>
                         </div>
                         <div className="flex items-center gap-2">
                           <HardDrive className="w-3.5 h-3.5 text-sky-500 shrink-0" />
@@ -578,6 +639,14 @@ export function EcosystemsTab({
           )}
         </section>
       </motion.div>
+
+      <BitdefenderEntitiesModal
+        open={Boolean(bdModalClient)}
+        client={bdModalClient}
+        onClose={() => setBdModalClient(null)}
+        onSaved={handleBitdefenderEntitiesSaved}
+        onNotify={onNotify}
+      />
 
       <SendHistoryWhatsappModal
         isOpen={Boolean(enrichedWhatsappClient)}

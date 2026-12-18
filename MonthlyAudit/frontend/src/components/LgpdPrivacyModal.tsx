@@ -2,11 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CheckCircle2,
-  Cookie,
-  FileCheck2,
-  Lock,
+  ExternalLink,
   Mail,
-  Server,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -25,6 +22,17 @@ interface LgpdPrivacyModalProps {
   onAcknowledged?: (acceptedAt: string) => void;
 }
 
+const TOC_SECTIONS = [
+  { id: "lgpd-resumo", label: "Em poucas palavras" },
+  { id: "lgpd-papeis", label: "1. Escopo e papéis" },
+  { id: "lgpd-matriz", label: "2. Dados e bases legais" },
+  { id: "lgpd-operadores", label: "3. Operadores e terceiros" },
+  { id: "lgpd-seguranca", label: "4. Segurança da informação" },
+  { id: "lgpd-retencao", label: "5. Retenção e cookies" },
+  { id: "lgpd-direitos", label: "6. Direitos dos titulares" },
+  { id: "lgpd-dpo", label: "7. Encarregado (DPO)" },
+] as const;
+
 export function LgpdPrivacyModal({
   open,
   onClose,
@@ -33,6 +41,7 @@ export function LgpdPrivacyModal({
   onAcknowledged,
 }: LgpdPrivacyModalProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const [activeSection, setActiveSection] = useState<string>(TOC_SECTIONS[0].id);
   const [checkedItems, setCheckedItems] = useState<boolean[]>(() =>
     LGPD_PRIVACY_CONTENT.internalTermsChecklist.map(() => false)
   );
@@ -41,6 +50,7 @@ export function LgpdPrivacyModal({
 
   useEffect(() => {
     if (!open) return;
+    setActiveSection(TOC_SECTIONS[0].id);
     setCheckedItems(LGPD_PRIVACY_CONTENT.internalTermsChecklist.map(() => false));
     setErrorMsg(null);
   }, [open, requireAcknowledgement]);
@@ -58,17 +68,42 @@ export function LgpdPrivacyModal({
     if (!open) return;
     const el = scrollAreaRef.current;
     if (!el) return;
+
     const stopNativeWheel = (e: WheelEvent) => {
       e.stopPropagation();
     };
+
+    const handleScrollSpy = () => {
+      const containerTop = el.getBoundingClientRect().top;
+      let currentId: string = TOC_SECTIONS[0].id;
+      for (const sec of TOC_SECTIONS) {
+        const node = el.querySelector<HTMLElement>(`#${sec.id}`);
+        if (node) {
+          const offset = node.getBoundingClientRect().top - containerTop;
+          if (offset <= 48) {
+            currentId = sec.id;
+          }
+        }
+      }
+      setActiveSection(currentId);
+    };
+
     el.addEventListener("wheel", stopNativeWheel, { passive: true });
-    return () => el.removeEventListener("wheel", stopNativeWheel);
+    el.addEventListener("scroll", handleScrollSpy, { passive: true });
+    return () => {
+      el.removeEventListener("wheel", stopNativeWheel);
+      el.removeEventListener("scroll", handleScrollSpy);
+    };
   }, [open]);
 
-  const handleCardPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
+  const scrollToSection = (sectionId: string) => {
+    setActiveSection(sectionId);
+    const container = scrollAreaRef.current;
+    const target = container?.querySelector<HTMLElement>(`#${sectionId}`);
+    if (container && target) {
+      const topPos = target.offsetTop - 12;
+      container.scrollTo({ top: Math.max(0, topPos), behavior: "smooth" });
+    }
   };
 
   const allChecked = checkedItems.every(Boolean);
@@ -113,49 +148,8 @@ export function LgpdPrivacyModal({
           onClick={() => {
             if (!requireAcknowledgement) onClose();
           }}
-          className="fixed inset-0 z-[130] bg-black/70 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
         >
-          <style>{`
-            .lgpd-grain-panel {
-              position: relative;
-              background-color: var(--bg-surface, #111622);
-              background-image:
-                radial-gradient(at 14% 12%, color-mix(in oklch, var(--accent, #ff5a1f) 14%, transparent) 0px, transparent 48%),
-                radial-gradient(at 88% 18%, rgba(16, 185, 129, 0.11) 0px, transparent 46%),
-                radial-gradient(at 50% 95%, rgba(56, 189, 248, 0.08) 0px, transparent 52%);
-            }
-            .lgpd-grain-panel::after {
-              content: "";
-              position: absolute;
-              inset: 0;
-              border-radius: inherit;
-              pointer-events: none;
-              opacity: 0.035;
-              background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-            }
-            .lgpd-spotlight-card {
-              position: relative;
-              overflow: hidden;
-              transition: border-color 0.25s ease;
-            }
-            .lgpd-spotlight-card::before {
-              content: "";
-              position: absolute;
-              inset: 0;
-              pointer-events: none;
-              opacity: 0;
-              transition: opacity 0.3s ease;
-              background: radial-gradient(
-                360px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-                color-mix(in oklch, var(--accent, #ff5a1f) 12%, transparent),
-                transparent 65%
-              );
-            }
-            .lgpd-spotlight-card:hover::before {
-              opacity: 1;
-            }
-          `}</style>
-
           <motion.div
             data-lenis-prevent
             variants={modalPanelVariants}
@@ -166,29 +160,36 @@ export function LgpdPrivacyModal({
             role="dialog"
             aria-modal="true"
             aria-label={LGPD_PRIVACY_CONTENT.title}
-            className="lgpd-grain-panel w-full max-w-3xl rounded-[28px] border p-5 sm:p-7 shadow-2xl space-y-5"
+            className="w-full max-w-4xl rounded-2xl border shadow-2xl flex flex-col max-h-[90vh] overflow-hidden"
             style={{
+              backgroundColor: "var(--bg-surface-strong, var(--bg-surface, #111622))",
               borderColor: "var(--border-strong, rgba(255,255,255,0.16))",
+              color: "var(--text-primary)",
             }}
           >
-            {/* Cabeçalho editorial */}
-            <div
-              className="relative z-10 flex items-start justify-between gap-4 pb-4 border-b"
+            {/* Cabeçalho Institucional Limpo */}
+            <header
+              className="px-5 sm:px-7 py-4 sm:py-5 border-b flex items-start justify-between gap-4 shrink-0"
               style={{ borderColor: "var(--border-subtle)" }}
             >
-              <div className="space-y-1.5 min-w-0">
-                <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full theme-pill text-[11px] font-mono theme-accent-text font-semibold">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  <span>
-                    LGPD • Lei nº 13.709/2018 • Versão {LGPD_PRIVACY_CONTENT.version}
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono theme-text-muted">
+                  <span className="inline-flex items-center gap-1.5 text-emerald-500 font-semibold">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    Lei nº 13.709/2018 (LGPD)
                   </span>
+                  <span>•</span>
+                  <span>Versão {LGPD_PRIVACY_CONTENT.version}</span>
+                  <span>•</span>
+                  <span>Vigência: {LGPD_PRIVACY_CONTENT.lastUpdated}</span>
                 </div>
-                <h2 className="text-xl sm:text-2xl font-black tracking-tight theme-text-primary">
+
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight theme-text-primary">
                   {requireAcknowledgement
-                    ? "Ciência de privacidade e uso interno"
+                    ? "Termo de Ciência e Aviso de Privacidade"
                     : LGPD_PRIVACY_CONTENT.title}
                 </h2>
-                <p className="text-xs sm:text-sm theme-text-muted leading-relaxed">
+                <p className="text-xs theme-text-muted leading-relaxed max-w-2xl">
                   {LGPD_PRIVACY_CONTENT.subtitle}
                 </p>
               </div>
@@ -198,213 +199,356 @@ export function LgpdPrivacyModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Fechar aviso de privacidade"
-                  className="w-9 h-9 rounded-xl theme-pill flex items-center justify-center theme-text-muted hover:text-[var(--text-primary)] transition cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-lg border flex items-center justify-center theme-text-muted hover:text-[var(--text-primary)] transition cursor-pointer shrink-0"
+                  style={{ borderColor: "var(--border-subtle)" }}
                 >
                   <X className="w-4 h-4" />
                 </button>
               )}
-            </div>
+            </header>
 
-            {/* Corpo rolável isolado */}
-            <div
-              ref={scrollAreaRef}
-              data-lenis-prevent
-              data-lenis-prevent-wheel
-              className="relative z-10 space-y-4 max-h-[62vh] overflow-y-auto overscroll-contain pr-1.5"
-            >
-              {/* Bloco assimétrico 7/5: Controlador & Encarregado (DPO) */}
-              <div className="grid md:grid-cols-12 gap-3.5">
-                <article
-                  onPointerMove={handleCardPointerMove}
-                  className="lgpd-spotlight-card md:col-span-7 p-4 rounded-2xl border space-y-1.5"
-                  style={{
-                    backgroundColor: "var(--bg-elevated, #161c2a)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <div className="text-xs font-bold theme-text-primary flex items-center gap-2">
-                    <Lock className="w-3.5 h-3.5 theme-accent-text shrink-0" />
-                    <span>Papel da Softlan TI no tratamento</span>
-                  </div>
-                  <p className="text-xs theme-text-muted leading-relaxed">
-                    {LGPD_PRIVACY_CONTENT.controller.summary}
-                  </p>
-                </article>
-
-                <article
-                  onPointerMove={handleCardPointerMove}
-                  className="lgpd-spotlight-card md:col-span-5 p-4 rounded-2xl border flex flex-col justify-between gap-2"
-                  style={{
-                    backgroundColor: "var(--bg-elevated, #161c2a)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <div className="text-xs font-bold theme-text-primary flex items-center gap-2">
-                    <Mail className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span>Canal do encarregado (DPO)</span>
-                  </div>
-                  <p className="text-xs theme-text-muted leading-relaxed">
-                    Solicitações de acesso, correção ou eliminação de dados:
-                  </p>
-                  <a
-                    href={`mailto:${LGPD_PRIVACY_CONTENT.controller.dpoEmail}`}
-                    className="text-xs font-mono font-semibold theme-accent-text hover:underline break-all"
-                  >
-                    {LGPD_PRIVACY_CONTENT.controller.dpoEmail}
-                  </a>
-                </article>
-              </div>
-
-              {/* Bases legais e dados tratados */}
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-bold uppercase tracking-wider theme-text-muted">
-                  Finalidades, bases legais e dados tratados
-                </h3>
-                <div className="grid md:grid-cols-2 gap-3">
-                  {LGPD_PRIVACY_CONTENT.legalBases.map((item) => (
-                    <article
-                      key={item.id}
-                      onPointerMove={handleCardPointerMove}
-                      className="lgpd-spotlight-card p-4 rounded-2xl border space-y-2"
-                      style={{
-                        backgroundColor: "var(--bg-elevated, #161c2a)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                    >
-                      <div className="text-xs font-bold theme-text-primary">
-                        {item.audience}
-                      </div>
-                      <p className="text-xs theme-text-muted leading-relaxed">
-                        <strong className="theme-text-primary">Finalidade:</strong> {item.purpose}
-                      </p>
-                      <p className="text-xs theme-text-muted leading-relaxed">
-                        <strong className="theme-text-primary">Base legal:</strong>{" "}
-                        {item.legalBasis}
-                      </p>
-                      <p className="text-[11px] theme-text-muted leading-relaxed">
-                        <strong className="theme-text-primary">Dados:</strong>{" "}
-                        {item.collectedData}
-                      </p>
-                    </article>
-                  ))}
-                </div>
-              </div>
-
-              {/* Operadores e salvaguardas técnicas */}
-              <div
-                className="p-4 rounded-2xl border space-y-2.5"
+            {/* Corpo em Duas Colunas: Sumário Navegável + Documento Contínuo */}
+            <div className="flex-1 min-h-0 grid md:grid-cols-12">
+              {/* Sumário Lateral (Desktop) */}
+              <nav
+                aria-label="Sumário do aviso de privacidade"
+                className="hidden md:flex md:col-span-4 lg:col-span-3 flex-col justify-between p-4 border-r overflow-y-auto"
                 style={{
-                  backgroundColor: "var(--bg-elevated, #161c2a)",
+                  backgroundColor: "color-mix(in oklch, var(--bg-elevated) 55%, transparent)",
                   borderColor: "var(--border-subtle)",
                 }}
               >
-                <div className="text-xs font-bold theme-text-primary flex items-center gap-2">
-                  <Server className="w-3.5 h-3.5 theme-accent-text shrink-0" />
-                  <span>Serviços integrados e salvaguardas de segurança</span>
-                </div>
-                <div className="space-y-2">
-                  {LGPD_PRIVACY_CONTENT.operators.map((op) => (
-                    <div
-                      key={op.name}
-                      className="text-xs theme-text-muted leading-relaxed border-l-2 pl-3"
-                      style={{ borderColor: "var(--accent)" }}
-                    >
-                      <strong className="theme-text-primary">{op.name}:</strong> {op.role}{" "}
-                      <span className="opacity-85">({op.securityControl})</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Cookies e Retenção */}
-              <div className="grid md:grid-cols-2 gap-3">
-                <div
-                  className="p-4 rounded-2xl border space-y-1.5"
-                  style={{
-                    backgroundColor: "var(--bg-elevated, #161c2a)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <div className="text-xs font-bold theme-text-primary flex items-center gap-2">
-                    <Cookie className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>{LGPD_PRIVACY_CONTENT.cookiesNotice.title}</span>
+                <div className="space-y-1">
+                  <div className="px-2.5 pb-2 text-[10px] font-mono uppercase tracking-wider theme-text-muted">
+                    Índice do Documento
                   </div>
-                  <p className="text-xs theme-text-muted leading-relaxed">
-                    {LGPD_PRIVACY_CONTENT.cookiesNotice.body}
-                  </p>
-                </div>
-
-                <div
-                  className="p-4 rounded-2xl border space-y-1.5"
-                  style={{
-                    backgroundColor: "var(--bg-elevated, #161c2a)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <div className="text-xs font-bold theme-text-primary flex items-center gap-2">
-                    <FileCheck2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span>{LGPD_PRIVACY_CONTENT.retentionPolicy.title}</span>
-                  </div>
-                  <p className="text-xs theme-text-muted leading-relaxed">
-                    {LGPD_PRIVACY_CONTENT.retentionPolicy.body}
-                  </p>
-                </div>
-              </div>
-
-              {/* Checklist de ciência interna (obrigatório no 1º acesso) */}
-              {requireAcknowledgement && (
-                <div
-                  className="p-4 rounded-2xl border space-y-3"
-                  style={{
-                    backgroundColor:
-                      "color-mix(in oklch, var(--accent) 8%, var(--bg-elevated, #161c2a))",
-                    borderColor: "color-mix(in oklch, var(--accent) 42%, var(--border-subtle))",
-                  }}
-                >
-                  <div className="text-xs font-bold theme-text-primary">
-                    Compromisso de sigilo e uso responsável
-                    {userEmail ? ` (${userEmail})` : ""}
-                  </div>
-                  <div className="space-y-2">
-                    {LGPD_PRIVACY_CONTENT.internalTermsChecklist.map((rule, idx) => (
-                      <label
-                        key={idx}
-                        className="flex items-start gap-2.5 text-xs theme-text-primary leading-relaxed cursor-pointer select-none"
+                  {TOC_SECTIONS.map((sec) => {
+                    const isActive = activeSection === sec.id;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => scrollToSection(sec.id)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer flex items-center gap-2 ${
+                          isActive
+                            ? "font-bold theme-accent-text"
+                            : "theme-text-muted hover:text-[var(--text-primary)]"
+                        }`}
+                        style={{
+                          backgroundColor: isActive
+                            ? "color-mix(in oklch, var(--accent) 12%, transparent)"
+                            : "transparent",
+                        }}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checkedItems[idx] || false}
-                          onChange={(e) => {
-                            const next = [...checkedItems];
-                            next[idx] = e.target.checked;
-                            setCheckedItems(next);
-                          }}
-                          className="mt-0.5 w-4 h-4 accent-[var(--accent)] rounded cursor-pointer shrink-0"
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isActive ? "bg-[var(--accent)]" : "bg-current opacity-30"
+                          }`}
                         />
-                        <span>{rule}</span>
-                      </label>
+                        <span className="truncate">{sec.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className="pt-3 mt-4 border-t text-[11px] theme-text-muted space-y-1 px-2"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <div className="font-semibold theme-text-primary">Canal do Encarregado</div>
+                  <a
+                    href={`mailto:${LGPD_PRIVACY_CONTENT.controller.dpoEmail}`}
+                    className="inline-flex items-center gap-1 font-mono theme-accent-text hover:underline break-all"
+                  >
+                    <span>{LGPD_PRIVACY_CONTENT.controller.dpoEmail}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                </div>
+              </nav>
+
+              {/* Documento Corrido (Camada 1 + Camada 2) */}
+              <div
+                ref={scrollAreaRef}
+                data-lenis-prevent
+                data-lenis-prevent-wheel
+                className="md:col-span-8 lg:col-span-9 relative overflow-y-auto overscroll-contain px-5 sm:px-7 py-5 space-y-7 text-xs sm:text-[13px] leading-[1.65]"
+              >
+                {/* CAMADA 1: Quadro-Resumo em Linguagem Simples */}
+                <section id="lgpd-resumo" className="space-y-3 scroll-mt-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-mono uppercase tracking-wider theme-accent-text font-bold">
+                      Camada 1 • Em poucas palavras
+                    </h3>
+                  </div>
+
+                  <div
+                    className="rounded-xl border divide-y"
+                    style={{
+                      backgroundColor: "color-mix(in oklch, var(--bg-elevated) 50%, transparent)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    {LGPD_PRIVACY_CONTENT.quickSummary.map((row) => (
+                      <div
+                        key={row.label}
+                        className="p-3 sm:px-4 grid sm:grid-cols-12 gap-1 sm:gap-4"
+                        style={{ borderColor: "var(--border-subtle)" }}
+                      >
+                        <div className="sm:col-span-4 font-semibold theme-text-primary">
+                          {row.label}
+                        </div>
+                        <div className="sm:col-span-8 theme-text-secondary leading-relaxed">
+                          {row.value}
+                        </div>
+                      </div>
                     ))}
                   </div>
-                </div>
-              )}
+                </section>
 
-              {errorMsg && (
-                <div
-                  role="alert"
-                  className="p-3 rounded-xl bg-red-500/15 border border-red-500/45 text-xs text-red-400"
+                {/* CAMADA 2: Texto Integral Estruturado */}
+                <section
+                  id="lgpd-papeis"
+                  className="pt-5 border-t space-y-2.5 scroll-mt-4"
+                  style={{ borderColor: "var(--border-subtle)" }}
                 >
-                  {errorMsg}
-                </div>
-              )}
+                  <h3 className="text-sm sm:text-base font-bold theme-text-primary">
+                    1. Escopo e Papéis no Tratamento (Controladora e Operadora)
+                  </h3>
+                  <p className="theme-text-secondary">
+                    Este Aviso de Privacidade aplica-se ao uso do{" "}
+                    <strong className="theme-text-primary">
+                      Portal de Auditoria Mensal da Softlan TI
+                    </strong>
+                    , plataforma corporativa destinada à consolidação de indicadores técnicos,
+                    emissão de laudos executivos em PDF e entrega auditável aos clientes.
+                  </p>
+                  <p className="theme-text-secondary">
+                    {LGPD_PRIVACY_CONTENT.controller.summary}
+                  </p>
+                </section>
+
+                <section
+                  id="lgpd-matriz"
+                  className="pt-5 border-t space-y-3 scroll-mt-4"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <h3 className="text-sm sm:text-base font-bold theme-text-primary">
+                    2. Categorias de Dados, Finalidades e Bases Legais (Art. 7º)
+                  </h3>
+                  <p className="theme-text-secondary">
+                    Todo tratamento realizado no sistema está amparado em hipótese legal específica
+                    da Lei Geral de Proteção de Dados, conforme a matriz abaixo:
+                  </p>
+
+                  <div
+                    className="overflow-x-auto rounded-xl border"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  >
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr
+                          className="border-b"
+                          style={{
+                            backgroundColor: "var(--bg-elevated)",
+                            borderColor: "var(--border-subtle)",
+                          }}
+                        >
+                          <th className="py-2.5 px-3 font-bold theme-text-primary">
+                            Categoria / Público
+                          </th>
+                          <th className="py-2.5 px-3 font-bold theme-text-primary">
+                            Dados Tratados
+                          </th>
+                          <th className="py-2.5 px-3 font-bold theme-text-primary">
+                            Finalidade &amp; Base Legal
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+                        {LGPD_PRIVACY_CONTENT.legalBases.map((item) => (
+                          <tr key={item.id} style={{ borderColor: "var(--border-subtle)" }}>
+                            <td className="py-3 px-3 align-top font-semibold theme-text-primary w-[28%]">
+                              {item.audience}
+                            </td>
+                            <td className="py-3 px-3 align-top theme-text-secondary w-[34%]">
+                              {item.collectedData}
+                            </td>
+                            <td className="py-3 px-3 align-top theme-text-secondary space-y-1 w-[38%]">
+                              <div>{item.purpose}</div>
+                              <div className="text-[11px] font-medium theme-accent-text">
+                                {item.legalBasis}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                <section
+                  id="lgpd-operadores"
+                  className="pt-5 border-t space-y-3 scroll-mt-4"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <h3 className="text-sm sm:text-base font-bold theme-text-primary">
+                    3. Compartilhamento com Operadores e Subprocessadores
+                  </h3>
+                  <p className="theme-text-secondary">
+                    A Softlan TI não comercializa nem compartilha dados pessoais com terceiros para
+                    fins publicitários. O intercâmbio de informações ocorre estritamente com os
+                    provedores técnicos indispensáveis à execução dos serviços:
+                  </p>
+                  <ul className="space-y-2.5 pl-4 list-disc theme-text-secondary">
+                    {LGPD_PRIVACY_CONTENT.operators.map((op) => (
+                      <li key={op.name}>
+                        <strong className="theme-text-primary">{op.name}:</strong> {op.role}{" "}
+                        <span className="theme-text-muted">({op.securityControl})</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                <section
+                  id="lgpd-seguranca"
+                  className="pt-5 border-t space-y-2.5 scroll-mt-4"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <h3 className="text-sm sm:text-base font-bold theme-text-primary">
+                    4. Medidas Técnicas e Administrativas de Segurança (Art. 46)
+                  </h3>
+                  <p className="theme-text-secondary">
+                    Adotamos controles técnicos de proteção contra acessos não autorizados,
+                    vazamentos e alterações indevidas:
+                  </p>
+                  <ul className="space-y-1.5 pl-4 list-disc theme-text-secondary">
+                    {LGPD_PRIVACY_CONTENT.securitySafeguards.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </section>
+
+                <section
+                  id="lgpd-retencao"
+                  className="pt-5 border-t space-y-2.5 scroll-mt-4"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <h3 className="text-sm sm:text-base font-bold theme-text-primary">
+                    5. Retenção, Descarte Seguro e Política de Cookies
+                  </h3>
+                  <p className="theme-text-secondary">
+                    <strong className="theme-text-primary">
+                      {LGPD_PRIVACY_CONTENT.retentionPolicy.title}:
+                    </strong>{" "}
+                    {LGPD_PRIVACY_CONTENT.retentionPolicy.body}
+                  </p>
+                  <p className="theme-text-secondary">
+                    <strong className="theme-text-primary">
+                      {LGPD_PRIVACY_CONTENT.cookiesNotice.title}:
+                    </strong>{" "}
+                    {LGPD_PRIVACY_CONTENT.cookiesNotice.body}
+                  </p>
+                </section>
+
+                <section
+                  id="lgpd-direitos"
+                  className="pt-5 border-t space-y-2.5 scroll-mt-4"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <h3 className="text-sm sm:text-base font-bold theme-text-primary">
+                    6. Direitos dos Titulares de Dados (Art. 18 da LGPD)
+                  </h3>
+                  <p className="theme-text-secondary">
+                    Os titulares de dados pessoais podem exercer a qualquer momento seus direitos
+                    previstos na legislação, diretamente junto à administração do sistema ou pelo
+                    canal do Encarregado:
+                  </p>
+                  <ul className="space-y-1.5 pl-4 list-disc theme-text-secondary">
+                    {LGPD_PRIVACY_CONTENT.holderRights.map((right) => (
+                      <li key={right}>{right}</li>
+                    ))}
+                  </ul>
+                </section>
+
+                <section
+                  id="lgpd-dpo"
+                  className="pt-5 border-t space-y-2 scroll-mt-4"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <h3 className="text-sm sm:text-base font-bold theme-text-primary">
+                    7. Encarregado pelo Tratamento de Dados (DPO) e Atualizações
+                  </h3>
+                  <p className="theme-text-secondary">
+                    Para esclarecimentos, solicitações de portabilidade, anonimização ou
+                    comunicações relacionadas à privacidade e proteção de dados, entre em contato
+                    com o Encarregado da Softlan TI:
+                  </p>
+                  <p className="font-mono text-xs">
+                    <a
+                      href={`mailto:${LGPD_PRIVACY_CONTENT.controller.dpoEmail}`}
+                      className="inline-flex items-center gap-1.5 font-semibold theme-accent-text hover:underline"
+                    >
+                      <Mail className="w-3.5 h-3.5 shrink-0" />
+                      <span>{LGPD_PRIVACY_CONTENT.controller.dpoEmail}</span>
+                    </a>
+                  </p>
+                </section>
+              </div>
             </div>
 
-            {/* Rodapé */}
-            <div
-              className="relative z-10 pt-4 border-t flex flex-wrap items-center justify-between gap-3"
+            {/* CAMADA 3: Termo de Ciência Interna (Ancorado na base quando obrigatório) */}
+            {requireAcknowledgement && (
+              <div
+                className="px-5 sm:px-7 py-3.5 border-t space-y-2.5 shrink-0"
+                style={{
+                  backgroundColor:
+                    "color-mix(in oklch, var(--accent) 7%, var(--bg-elevated, #161c2a))",
+                  borderColor: "color-mix(in oklch, var(--accent) 35%, var(--border-subtle))",
+                }}
+              >
+                <div className="text-xs font-bold theme-text-primary">
+                  Declaração de Ciência e Sigilo Interno
+                  {userEmail ? ` — ${userEmail}` : ""}
+                </div>
+                <div className="space-y-1.5">
+                  {LGPD_PRIVACY_CONTENT.internalTermsChecklist.map((rule, idx) => (
+                    <label
+                      key={idx}
+                      className="flex items-start gap-2.5 text-xs theme-text-primary leading-snug cursor-pointer select-none"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checkedItems[idx] || false}
+                        onChange={(e) => {
+                          const next = [...checkedItems];
+                          next[idx] = e.target.checked;
+                          setCheckedItems(next);
+                        }}
+                        className="mt-0.5 w-4 h-4 accent-[var(--accent)] rounded cursor-pointer shrink-0"
+                      />
+                      <span>{rule}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="p-2.5 rounded-lg bg-red-500/15 border border-red-500/45 text-xs text-red-400"
+                  >
+                    {errorMsg}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Rodapé de Ação */}
+            <footer
+              className="px-5 sm:px-7 py-3.5 border-t flex flex-wrap items-center justify-between gap-3 shrink-0"
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <span className="text-[11px] font-mono theme-text-muted">
-                Atualizado em {LGPD_PRIVACY_CONTENT.lastUpdated}
+                {LGPD_PRIVACY_CONTENT.controller.name} • {LGPD_PRIVACY_CONTENT.version}
               </span>
 
               {requireAcknowledgement ? (
@@ -417,7 +561,7 @@ export function LgpdPrivacyModal({
                   <CheckCircle2 className="w-4 h-4" />
                   {submitting
                     ? "Registrando ciência..."
-                    : "Confirmar ciência e continuar"}
+                    : "Confirmar ciência e acessar o portal"}
                 </button>
               ) : (
                 <button
@@ -425,10 +569,10 @@ export function LgpdPrivacyModal({
                   onClick={onClose}
                   className="ui-btn theme-accent-bg"
                 >
-                  Fechar aviso
+                  Entendi e fechar
                 </button>
               )}
-            </div>
+            </footer>
           </motion.div>
         </motion.div>
       )}

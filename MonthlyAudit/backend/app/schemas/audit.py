@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class StrictInputModel(BaseModel):
@@ -105,9 +105,36 @@ class ClientMappingCreate(StrictInputModel):
     glpi_entity_id: int = Field(..., ge=0)
     display_name: str = Field(..., min_length=2, max_length=255)
     bitdefender_company_id: str | None = Field(None, max_length=120)
+    bitdefender_company_ids: list[str] | None = Field(None, max_length=20)
     zabbix_host_slug: str | None = Field(None, max_length=180)
     is_cartorio: bool = False
     client_account_id: int | None = None
+
+    @model_validator(mode="after")
+    def sync_bitdefender_companies(self) -> "ClientMappingCreate":
+        raw_ids: list[str] = []
+        if self.bitdefender_company_ids is not None:
+            raw_ids = [str(cid or "").strip() for cid in self.bitdefender_company_ids]
+        elif self.bitdefender_company_id and self.bitdefender_company_id.strip():
+            raw_ids = [
+                part.strip()
+                for part in self.bitdefender_company_id.replace(";", ",").split(",")
+            ]
+
+        deduped: list[str] = []
+        seen: set[str] = set()
+        for cid in raw_ids:
+            if not cid:
+                continue
+            if len(cid) > 120:
+                raise ValueError("ID de entidade Bitdefender excede 120 caracteres.")
+            if cid not in seen:
+                seen.add(cid)
+                deduped.append(cid)
+
+        self.bitdefender_company_ids = deduped
+        self.bitdefender_company_id = deduped[0] if deduped else None
+        return self
 
 
 class ClientMappingOut(BaseModel):
@@ -115,11 +142,18 @@ class ClientMappingOut(BaseModel):
     glpi_entity_id: int
     display_name: str
     bitdefender_company_id: str | None = None
+    bitdefender_company_ids: list[str] = Field(default_factory=list)
     zabbix_host_slug: str | None = None
     is_cartorio: bool = False
     client_account_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def ensure_company_ids(self) -> "ClientMappingOut":
+        if not self.bitdefender_company_ids and self.bitdefender_company_id:
+            self.bitdefender_company_ids = [self.bitdefender_company_id.strip()]
+        return self
 
 
 class ReportTemplateCreate(StrictInputModel):
@@ -132,6 +166,7 @@ class ReportTemplateCreate(StrictInputModel):
     show_backups: bool = True
     letterhead_id: int | None = None
     default_executive_summary: str = Field("", max_length=5000)
+    section_texts: dict[str, str] = Field(default_factory=dict)
 
 
 class ReportTemplateOut(BaseModel):
@@ -145,6 +180,7 @@ class ReportTemplateOut(BaseModel):
     show_backups: bool = True
     letterhead_id: int | None = None
     default_executive_summary: str = ""
+    section_texts: dict[str, str] = Field(default_factory=dict)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -163,6 +199,8 @@ class EditableAuditPayload(BaseModel):
     show_bitdefender: bool = True
     show_backups: bool = True
     executive_summary: str = Field("", max_length=8000)
+    section_texts: dict[str, str] = Field(default_factory=dict)
+    holder_info: dict[str, Any] | None = None
     glpi_summary: dict[str, Any] = Field(default_factory=dict)
     provimento_cnj: dict[str, Any] | None = None
     plantao_obito: list[dict[str, Any]] = Field(default_factory=list)

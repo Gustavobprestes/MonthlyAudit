@@ -3,6 +3,8 @@ import { motion } from "framer-motion";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cpu,
   FileDown,
   FileImage,
@@ -13,9 +15,11 @@ import {
   Monitor,
   Plus,
   RefreshCw,
+  RotateCw,
   Search,
   Server,
   SlidersHorizontal,
+  Sparkles,
   UserCheck,
 } from "lucide-react";
 import { AnimatedSelect } from "../../../components/AnimatedSelect";
@@ -36,6 +40,8 @@ import type { ToastTone } from "../../../components/ToastStack";
 import { pageTransitionVariants } from "../../../lib/motion";
 import type {
   AuditPayload,
+  BackupChannelSummary,
+  BackupStatusTone,
   ClientAccount,
   ClientMapping,
   DashboardTabKey,
@@ -43,6 +49,13 @@ import type {
   ReportTemplate,
 } from "../../../types/audit";
 import { isServerAsset, normalizeSearch } from "../constants";
+import {
+  appendPlaceholder,
+  computeAuditSectionNumbers,
+  REPORT_PLACEHOLDER_GROUPS,
+  REPORT_SECTION_DEFINITIONS,
+  type SectionTextKey,
+} from "../reportPlaceholders";
 
 interface AuditStudioTabProps {
   clients: ClientMapping[];
@@ -68,7 +81,7 @@ interface AuditStudioTabProps {
 
 const SECTION_TOGGLES: { key: keyof AuditPayload; label: string }[] = [
   { key: "show_bitdefender", label: "Antivírus (Bitdefender)" },
-  { key: "show_backups", label: "Backups" },
+  { key: "show_backups", label: "Backups (B2/Zabbix)" },
   { key: "show_glpi_tickets", label: "Chamados (GLPI)" },
   { key: "show_plantao_obito", label: "Plantão do Óbito" },
   { key: "show_provimento_cnj", label: "Provimento CNJ" },
@@ -83,6 +96,72 @@ function formatTaskDayMonth(rawDate?: string): string {
   const brMatch = clean.match(/^(\d{2})\/(\d{2})(?:\/\d{4})?/);
   if (brMatch) return `${brMatch[1]}/${brMatch[2]}`;
   return "";
+}
+
+function getChannelCardClasses(tone?: BackupStatusTone, isHealthy?: boolean): string {
+  const resolved = tone ?? (isHealthy ? "ok" : "error");
+  switch (resolved) {
+    case "error":
+      return "bg-red-500/15 border-red-500/40";
+    case "warning":
+      return "bg-amber-500/15 border-amber-500/40";
+    case "info":
+      return "bg-blue-500/15 border-blue-500/35";
+    case "weekend":
+      return "bg-sky-500/15 border-sky-500/35";
+    case "standby":
+      return "bg-slate-500/15 border-slate-500/35";
+    case "legacy":
+      return "bg-purple-500/15 border-purple-500/35";
+    default:
+      return "bg-emerald-500/15 border-emerald-500/35";
+  }
+}
+
+function getStatusBadgeClasses(tone?: BackupStatusTone, isHealthy?: boolean): string {
+  const resolved = tone ?? (isHealthy ? "ok" : "error");
+  switch (resolved) {
+    case "error":
+      return "bg-red-500/20 text-red-400 border-red-500/35";
+    case "warning":
+      return "bg-amber-500/20 text-amber-400 border-amber-500/35";
+    case "info":
+      return "bg-blue-500/20 text-blue-400 border-blue-500/35";
+    case "weekend":
+      return "bg-sky-500/20 text-sky-400 border-sky-500/35";
+    case "standby":
+      return "bg-slate-500/20 text-slate-300 border-slate-500/35";
+    case "legacy":
+      return "bg-purple-500/20 text-purple-400 border-purple-500/35";
+    default:
+      return "bg-emerald-500/20 text-emerald-400 border-emerald-500/35";
+  }
+}
+
+function getTimelineBarClass(tone?: BackupStatusTone, ok?: boolean): string {
+  const resolved = tone ?? (ok ? "ok" : "error");
+  switch (resolved) {
+    case "error":
+      return "bg-red-500";
+    case "warning":
+      return "bg-amber-500";
+    case "info":
+      return "bg-blue-500";
+    case "weekend":
+      return "bg-sky-400";
+    case "standby":
+      return "bg-slate-400";
+    case "legacy":
+      return "bg-purple-500";
+    default:
+      return "bg-emerald-500";
+  }
+}
+
+function formatChannelSlaLabel(ch: BackupChannelSummary): string {
+  if (ch.is_legacy) return "Legado (>30d)";
+  if (ch.evaluated_days !== undefined && ch.evaluated_days === 0) return "Standby / Rodízio";
+  return `SLA: ${ch.sla_30d_percent}%`;
 }
 
 export function AuditStudioTab({
@@ -114,6 +193,10 @@ export function AuditStudioTab({
   const [assetStatusFilter, setAssetStatusFilter] = useState<"all" | "protected" | "blocked">(
     "all"
   );
+  const [showSectionEditor, setShowSectionEditor] = useState(false);
+  const [activeStudioField, setActiveStudioField] = useState<"summary" | SectionTextKey>(
+    "conclusion"
+  );
 
   const handleCollectClick = async () => {
     setAuditSubView("all");
@@ -129,6 +212,11 @@ export function AuditStudioTab({
 
     const tpl = templates.find((t) => String(t.id) === tplId);
     if (!tpl) return;
+
+    const copiedTexts = tpl.section_texts ? { ...tpl.section_texts } : {};
+    if (Object.keys(copiedTexts).length > 0) {
+      setShowSectionEditor(true);
+    }
 
     onChangeAuditData((prev) => {
       if (!prev) return prev;
@@ -148,6 +236,7 @@ export function AuditStudioTab({
           tpl.default_executive_summary && tpl.default_executive_summary.trim()
             ? tpl.default_executive_summary
             : prev.executive_summary,
+        section_texts: copiedTexts,
       };
     });
     onNotify(`Modelo "${tpl.name}" aplicado.`, "info");
@@ -183,33 +272,56 @@ export function AuditStudioTab({
   const dynamicPdfSectionNumbers = useMemo(() => {
     const map: Partial<Record<keyof AuditPayload, number>> = {};
     if (!auditData) return map;
-    let counter = 0;
-    if (auditData.show_bitdefender && auditData.bitdefender_summary) {
-      counter += 1;
-      map.show_bitdefender = counter;
-    }
-    if (
-      auditData.show_backups &&
-      auditData.backup_summary &&
-      (auditData.backup_summary.active_channels?.length ?? 0) > 0
-    ) {
-      counter += 1;
-      map.show_backups = counter;
-    }
-    if (auditData.show_glpi_tickets && auditData.glpi_summary) {
-      counter += 1;
-      map.show_glpi_tickets = counter;
-    }
-    if (auditData.show_provimento_cnj && auditData.provimento_cnj?.has_project) {
-      counter += 1;
-      map.show_provimento_cnj = counter;
-    }
+    const fullNums = computeAuditSectionNumbers(auditData);
+    if (fullNums.security) map.show_bitdefender = fullNums.security;
+    if (fullNums.backups) map.show_backups = fullNums.backups;
+    if (fullNums.support) map.show_glpi_tickets = fullNums.support;
+    if (fullNums.plantao_obito) map.show_plantao_obito = fullNums.plantao_obito;
+    if (fullNums.provimento_cnj) map.show_provimento_cnj = fullNums.provimento_cnj;
+    if (fullNums.inventory) map.show_glpi_inventory = fullNums.inventory;
     return map;
   }, [auditData]);
 
-  const backupChannels = auditData?.backup_summary?.active_channels ?? [];
+  const allSectionNumbers = useMemo(() => computeAuditSectionNumbers(auditData), [auditData]);
+
+  const handleInsertStudioPlaceholder = (token: string) => {
+    onChangeAuditData((prev) => {
+      if (!prev) return prev;
+      if (activeStudioField === "summary") {
+        return {
+          ...prev,
+          executive_summary: appendPlaceholder(prev.executive_summary || "", token),
+        };
+      }
+      const currentTexts = prev.section_texts || {};
+      return {
+        ...prev,
+        section_texts: {
+          ...currentTexts,
+          [activeStudioField]: appendPlaceholder(currentTexts[activeStudioField] || "", token),
+        },
+      };
+    });
+  };
+
+  const bkpSummary = auditData?.backup_summary;
+  const backupChannels = bkpSummary?.active_channels ?? [];
+  const backupDisks = bkpSummary?.disk_usage ?? [];
+  const backupRotation = bkpSummary?.rotation;
+  const backupSummaryParts = bkpSummary?.audit_summary_parts ?? [];
+  const backupErrorsCount = bkpSummary?.error_channels_count ?? 0;
+  const backupWarningsCount = bkpSummary?.warning_channels_count ?? 0;
+  const hasBackupSectionData = Boolean(
+    bkpSummary &&
+      (backupChannels.length > 0 ||
+        backupDisks.length > 0 ||
+        Boolean(bkpSummary.audit_summary) ||
+        Boolean(bkpSummary.analyst_note))
+  );
+
   const cnjTasks = auditData?.provimento_cnj?.tasks ?? [];
   const plantaoObitoList = auditData?.plantao_obito ?? [];
+  const bdEntityCount = auditData?.bitdefender_summary?.company_count ?? 0;
   const collectionWarnings = Array.isArray(auditData?.collection_warnings)
     ? (auditData.collection_warnings as string[])
     : [];
@@ -233,13 +345,17 @@ export function AuditStudioTab({
               value={selectedClientId}
               onChange={onSelectClientId}
               placeholder="Escolha o cliente..."
-              options={clients.map((c) => ({
-                value: String(c.id),
-                label: c.display_name,
-                sublabel: `GLPI #${c.glpi_entity_id}${
-                  c.zabbix_host_slug ? ` • Zabbix: ${c.zabbix_host_slug}` : ""
-                }`,
-              }))}
+              options={clients.map((c) => {
+                const bdCount =
+                  c.bitdefender_company_ids?.length ?? (c.bitdefender_company_id ? 1 : 0);
+                return {
+                  value: String(c.id),
+                  label: c.display_name,
+                  sublabel: `GLPI #${c.glpi_entity_id}${
+                    bdCount > 1 ? ` • Bitdefender: ${bdCount} entidades` : ""
+                  }${c.zabbix_host_slug ? ` • Zabbix: ${c.zabbix_host_slug}` : ""}`,
+                };
+              })}
             />
           </div>
 
@@ -360,7 +476,7 @@ export function AuditStudioTab({
             <h3 className="text-sm font-bold">Escolha um cliente para começar</h3>
             <p className="text-xs theme-text-muted max-w-md mx-auto">
               Selecione o cliente e o mês acima, depois clique em Buscar dados para montar o
-              relatório com chamados, antivírus, backups e inventário.
+              relatório com chamados, antivírus, backups B2/Zabbix e inventário.
             </p>
           </div>
         )
@@ -503,7 +619,14 @@ export function AuditStudioTab({
 
             <div className="squircle-card interactive-card p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
-                <span className="font-mono uppercase">Licenças Bitdefender</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono uppercase">Licenças Bitdefender</span>
+                  {bdEntityCount > 1 && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 font-mono text-[10px] font-bold">
+                      {bdEntityCount} entidades
+                    </span>
+                  )}
+                </div>
                 <SuperellipseTile size="sm" tone="emerald">
                   <IconBitdefenderShield className="w-5 h-5" />
                 </SuperellipseTile>
@@ -532,20 +655,43 @@ export function AuditStudioTab({
 
             <div className="squircle-card interactive-card p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between text-xs theme-text-muted mb-2">
-                <span className="font-mono uppercase">Saúde dos Backups</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono uppercase">Backups B2 / Zabbix</span>
+                  {backupErrorsCount > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-md bg-red-500/20 text-red-400 font-mono text-[10px] font-bold">
+                      {backupErrorsCount} falha(s)
+                    </span>
+                  ) : backupWarningsCount > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 font-mono text-[10px] font-bold">
+                      Rodízio HD
+                    </span>
+                  ) : null}
+                </div>
                 <SuperellipseTile size="sm" tone="sky">
                   <IconBackupVault className="w-5 h-5" />
                 </SuperellipseTile>
               </div>
               <div>
-                <div className="text-3xl font-black tabular-nums-strict">
-                  {auditData.backup_summary && backupChannels.length > 0
-                    ? `${auditData.backup_summary.overall_sla_percent ?? 100}%`
-                    : "N/A"}
+                <div
+                  className={`text-3xl font-black tabular-nums-strict ${
+                    !hasBackupSectionData
+                      ? ""
+                      : backupErrorsCount > 0
+                        ? "text-red-400"
+                        : backupWarningsCount > 0
+                          ? "text-amber-400"
+                          : "text-emerald-500"
+                  }`}
+                >
+                  {hasBackupSectionData ? `${bkpSummary?.overall_sla_percent ?? 100}%` : "N/A"}
                 </div>
                 <div className="text-[11px] theme-text-muted mt-1 tabular-nums-strict">
-                  {auditData.backup_summary
-                    ? `${backupChannels.length} rotinas monitoradas`
+                  {bkpSummary
+                    ? `${backupChannels.length} rotinas${
+                        backupRotation?.has_rotation
+                          ? ` • Troca HD: ${backupRotation.days_without_swap}d`
+                          : ""
+                      }`
                     : "Sem vínculo no Zabbix"}
                 </div>
               </div>
@@ -573,7 +719,7 @@ export function AuditStudioTab({
             {[
               { id: "all", label: "Tudo", icon: LayoutGrid },
               { id: "executive", label: "Resumo, CNJ e Óbito", icon: FileText },
-              { id: "backups", label: "Backups e Discos", icon: HardDrive },
+              { id: "backups", label: "Backups B2 & Discos", icon: HardDrive },
               {
                 id: "assets",
                 label: `Máquinas (${auditData.unified_assets?.length ?? 0})`,
@@ -601,27 +747,140 @@ export function AuditStudioTab({
           {(auditSubView === "all" || auditSubView === "executive") && (
             <div className="grid xl:grid-cols-12 gap-5 items-stretch">
               <div
-                className={`squircle-card p-6 flex flex-col h-full gap-3 ${
+                className={`squircle-card p-6 flex flex-col h-full gap-4 ${
                   (auditData.show_provimento_cnj && auditData.provimento_cnj?.has_project) ||
                   (auditData.show_plantao_obito && plantaoObitoList.length > 0)
                     ? "xl:col-span-7"
                     : "xl:col-span-12"
                 }`}
               >
-                <label className="block text-xs font-mono uppercase tracking-wider theme-accent-text">
-                  Resumo para o cliente (editável)
-                </label>
-                <textarea
-                  data-lenis-prevent
-                  rows={6}
-                  value={auditData.executive_summary || ""}
-                  onChange={(e) =>
-                    onChangeAuditData((prev) =>
-                      prev ? { ...prev, executive_summary: e.target.value } : prev
-                    )
-                  }
-                  className="w-full flex-1 min-h-[180px] theme-input rounded-xl p-4 text-sm leading-relaxed"
-                />
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-mono uppercase tracking-wider theme-accent-text">
+                      Resumo para o cliente (editável)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowSectionEditor((v) => !v)}
+                      className="ui-btn ui-btn-sm ui-btn-secondary"
+                    >
+                      <FileText className="w-3.5 h-3.5 theme-accent-text" />
+                      {showSectionEditor
+                        ? "Ocultar Textos por Numeração"
+                        : `Editar Textos por Numeração (${allSectionNumbers.conclusion ?? 6}. Conclusão...)`}
+                      {showSectionEditor ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  <textarea
+                    data-lenis-prevent
+                    rows={5}
+                    value={auditData.executive_summary || ""}
+                    onFocus={() => setActiveStudioField("summary")}
+                    onChange={(e) =>
+                      onChangeAuditData((prev) =>
+                        prev ? { ...prev, executive_summary: e.target.value } : prev
+                      )
+                    }
+                    className="w-full min-h-[140px] theme-input rounded-xl p-4 text-sm leading-relaxed"
+                  />
+                </div>
+
+                {showSectionEditor && (
+                  <div
+                    className="pt-3 border-t space-y-3"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  >
+                    <div className="p-2.5 rounded-xl theme-pill space-y-1.5">
+                      <div className="text-[11px] font-bold flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 theme-accent-text" />
+                        <span>Inserir placeholder no campo ativo:</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {REPORT_PLACEHOLDER_GROUPS.flatMap((g) => g.items).map((item) => (
+                          <button
+                            key={item.token}
+                            type="button"
+                            onClick={() => handleInsertStudioPlaceholder(item.token)}
+                            title={item.label}
+                            className="px-1.5 py-0.5 rounded text-[10px] font-mono border hover:opacity-85 cursor-pointer"
+                            style={{
+                              backgroundColor: "var(--bg-surface)",
+                              borderColor: "var(--border-subtle)",
+                            }}
+                          >
+                            {item.token}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div
+                      data-lenis-prevent
+                      className="space-y-3 max-h-80 overflow-y-auto overscroll-contain pr-1"
+                    >
+                      {REPORT_SECTION_DEFINITIONS.map((def) => {
+                        const isVisible =
+                          def.alwaysNumbered ||
+                          def.isSubBox ||
+                          (def.toggleFlag === "show_bitdefender" &&
+                            Boolean(auditData.show_bitdefender && auditData.bitdefender_summary)) ||
+                          (def.toggleFlag === "show_backups" &&
+                            Boolean(auditData.show_backups && auditData.backup_summary)) ||
+                          (def.toggleFlag === "show_glpi_tickets" &&
+                            Boolean(auditData.show_glpi_tickets && auditData.glpi_summary)) ||
+                          (def.toggleFlag === "show_plantao_obito" &&
+                            Boolean(auditData.show_plantao_obito && plantaoObitoList.length > 0)) ||
+                          (def.toggleFlag === "show_provimento_cnj" &&
+                            Boolean(
+                              auditData.show_provimento_cnj && auditData.provimento_cnj?.has_project
+                            )) ||
+                          (def.toggleFlag === "show_glpi_inventory" &&
+                            Boolean(
+                              auditData.show_glpi_inventory &&
+                                (auditData.unified_assets?.length ?? 0) > 0
+                            ));
+
+                        if (!isVisible) return null;
+
+                        const secNum = allSectionNumbers[def.key];
+                        const label = secNum ? `${secNum}. ${def.title}` : def.title;
+                        const currentVal = auditData.section_texts?.[def.key] || "";
+
+                        return (
+                          <div key={def.key} className="space-y-1">
+                            <label className="block text-xs font-bold">{label}</label>
+                            <textarea
+                              data-lenis-prevent
+                              rows={2}
+                              value={currentVal}
+                              onFocus={() => setActiveStudioField(def.key)}
+                              onChange={(e) =>
+                                onChangeAuditData((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        section_texts: {
+                                          ...(prev.section_texts || {}),
+                                          [def.key]: e.target.value,
+                                        },
+                                      }
+                                    : prev
+                                )
+                              }
+                              placeholder={def.defaultPlaceholder}
+                              className="w-full theme-input p-2.5 text-xs leading-relaxed"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {((auditData.show_provimento_cnj && auditData.provimento_cnj?.has_project) ||
@@ -719,83 +978,201 @@ export function AuditStudioTab({
             </div>
           )}
 
+          {/* SEÇÃO X-RAY: BACKUPS B2 / ZABBIX 7.0 + RODÍZIO DE HDS + DISCOS */}
           {(auditSubView === "all" || auditSubView === "backups") &&
             auditData.show_backups &&
-            auditData.backup_summary &&
-            backupChannels.length > 0 && (
-              <section className="squircle-card p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <HardDrive className="w-4 h-4 theme-accent-text" />
-                    <h3 className="text-sm font-bold uppercase tracking-wider">
-                      Backups e Discos ({auditData.backup_summary.host_slug})
-                    </h3>
-                  </div>
-                  <span className="text-xs font-mono theme-accent-text font-bold tabular-nums-strict">
-                    Taxa de sucesso: {auditData.backup_summary.overall_sla_percent}%
-                  </span>
-                </div>
-
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-                  {backupChannels.map((ch) => (
-                    <div
-                      key={ch.channel}
-                      className={`p-3.5 rounded-xl border ${
-                        ch.is_healthy
-                          ? "bg-emerald-500/15 border-emerald-500/35"
-                          : "bg-red-500/15 border-red-500/35"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold truncate">{ch.channel}</span>
-                        <span
-                          className={`text-[11px] font-extrabold uppercase ${
-                            ch.is_healthy ? "text-emerald-500" : "text-red-500"
-                          }`}
-                        >
-                          {ch.status}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between text-[11px] font-mono theme-text-muted tabular-nums-strict">
-                        <span>Mês: {ch.sla_30d_percent}%</span>
-                        <span>{ch.last_check}</span>
-                      </div>
-                      {ch.timeline && ch.timeline.length > 0 && (
-                        <div className="mt-2.5 flex items-center gap-1">
-                          {ch.timeline.map((t) => (
-                            <span
-                              key={t.date}
-                              title={`${t.date}: ${t.ok ? "OK" : "Falha"}`}
-                              className={`h-2 flex-1 rounded-sm ${
-                                t.ok ? "bg-emerald-500" : "bg-red-500"
-                              }`}
-                            />
-                          ))}
-                        </div>
+            bkpSummary &&
+            hasBackupSectionData && (
+              <section className="squircle-card p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <HardDrive className="w-4 h-4 theme-accent-text shrink-0" />
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider">
+                        Auditoria de Backups B2 &amp; Zabbix ({bkpSummary.host_slug})
+                      </h3>
+                      {bkpSummary.host_name && bkpSummary.host_name !== bkpSummary.host_slug && (
+                        <p className="text-[11px] theme-text-muted">{bkpSummary.host_name}</p>
                       )}
                     </div>
-                  ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {backupRotation?.has_rotation && (
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl theme-pill text-xs">
+                        <RotateCw className="w-3.5 h-3.5 theme-accent-text shrink-0" />
+                        <span className="theme-text-muted">Rodízio HD:</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${getStatusBadgeClasses(
+                            backupRotation.status_tone,
+                            backupRotation.is_compliant
+                          )}`}
+                        >
+                          {backupRotation.status_label}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold tabular-nums-strict ${
+                            backupRotation.days_without_swap >= 5
+                              ? "bg-red-500/20 text-red-400"
+                              : backupRotation.days_without_swap >= 2
+                                ? "bg-amber-500/20 text-amber-400"
+                                : "bg-emerald-500/20 text-emerald-400"
+                          }`}
+                          title="Dias consecutivos sem troca física do HD externo"
+                        >
+                          {backupRotation.days_without_swap}d sem troca
+                        </span>
+                      </div>
+                    )}
+
+                    <span
+                      className={`px-3 py-1 rounded-xl font-mono text-xs font-bold tabular-nums-strict ${
+                        backupErrorsCount > 0
+                          ? "bg-red-500/15 text-red-400"
+                          : backupWarningsCount > 0
+                            ? "bg-amber-500/15 text-amber-400"
+                            : "bg-emerald-500/15 text-emerald-400"
+                      }`}
+                    >
+                      SLA Consolidado: {bkpSummary.overall_sla_percent}%
+                    </span>
+                  </div>
                 </div>
 
-                {(auditData.backup_summary.disk_usage?.length ?? 0) > 0 && (
+                {/* Diagnóstico Auditoria B2 - Resumo */}
+                {(backupSummaryParts.length > 0 ||
+                  bkpSummary.audit_summary ||
+                  bkpSummary.analyst_note) && (
                   <div
-                    className="pt-3 border-t space-y-2"
+                    className={`p-3.5 rounded-xl border text-xs leading-relaxed space-y-1.5 ${
+                      backupErrorsCount > 0
+                        ? "bg-red-500/10 border-red-500/35"
+                        : backupWarningsCount > 0
+                          ? "bg-amber-500/10 border-amber-500/35"
+                          : "bg-emerald-500/10 border-emerald-500/30"
+                    }`}
+                  >
+                    <div className="font-bold uppercase tracking-wider text-[11px] opacity-90">
+                      Diagnóstico Consolidado B2 / Zabbix
+                    </div>
+                    {backupSummaryParts.length > 0 ? (
+                      <ul className="list-disc pl-4 space-y-0.5 theme-text-secondary">
+                        {backupSummaryParts.map((part, idx) => (
+                          <li key={idx}>{part}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="theme-text-secondary">
+                        {bkpSummary.audit_summary || bkpSummary.analyst_note}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Matriz de Rotinas Ativas (Exclui código 7 = Não Possui) */}
+                {backupChannels.length > 0 && (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
+                    {backupChannels.map((ch) => (
+                      <div
+                        key={ch.key || ch.channel}
+                        className={`p-3.5 rounded-xl border space-y-2 ${getChannelCardClasses(
+                          ch.tone,
+                          ch.is_healthy
+                        )}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-xs font-bold leading-snug truncate">
+                            {ch.channel}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold uppercase shrink-0 ${getStatusBadgeClasses(
+                              ch.tone,
+                              ch.is_healthy
+                            )}`}
+                          >
+                            {ch.status}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] font-mono theme-text-muted tabular-nums-strict">
+                          <span>{formatChannelSlaLabel(ch)}</span>
+                          <span>{ch.last_check}</span>
+                        </div>
+
+                        {ch.timeline && ch.timeline.length > 0 && (
+                          <div className="pt-1 space-y-1">
+                            <div className="flex items-center gap-1">
+                              {ch.timeline.map((t, idx) => (
+                                <span
+                                  key={`${t.date}-${idx}`}
+                                  title={`${t.date}: ${
+                                    t.status_label || (t.ok ? "Funcional" : "Falha")
+                                  }`}
+                                  className={`h-2 flex-1 rounded-sm ${getTimelineBarClass(
+                                    t.tone,
+                                    t.ok
+                                  )}`}
+                                />
+                              ))}
+                            </div>
+                            <div className="flex items-center justify-between text-[9px] font-mono theme-text-muted opacity-80">
+                              <span>{ch.timeline[0]?.date}</span>
+                              <span>{ch.timeline[ch.timeline.length - 1]?.date}</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Uso de Espaço em Disco (%) — Limiares Zabbix 7.0 / Grafana v2 (90 / 95 / 99%) */}
+                {backupDisks.length > 0 && (
+                  <div
+                    className="pt-3 border-t space-y-2.5"
                     style={{ borderColor: "var(--border-subtle)" }}
                   >
-                    <div className="text-[11px] font-mono uppercase tracking-wider theme-text-muted">
-                      Uso de espaço em disco (%)
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono uppercase tracking-wider theme-text-muted">
+                        Capacidade e Uso de Espaço em Disco (%)
+                      </span>
+                      <span className="text-[10px] font-mono theme-text-muted">
+                        Limiares: 90% Atenção • 95% Alerta • 99% Crítico
+                      </span>
                     </div>
+
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                      {(auditData.backup_summary.disk_usage ?? []).map((d) => {
+                      {backupDisks.map((d) => {
+                        const volLow = d.volume.toLowerCase();
                         const isCloudOrNas =
-                          d.volume.toLowerCase().includes("replica") ||
-                          d.volume.toLowerCase().includes("nuvem") ||
-                          d.volume.toLowerCase().includes("storage") ||
-                          d.volume.toLowerCase().includes("b2");
+                          volLow.includes("replica") ||
+                          volLow.includes("réplica") ||
+                          volLow.includes("nuvem") ||
+                          volLow.includes("storage") ||
+                          volLow.includes("b2");
+
+                        const barColor =
+                          d.used_percent >= 99
+                            ? "bg-red-500"
+                            : d.used_percent >= 95
+                              ? "bg-orange-500"
+                              : d.used_percent >= 90
+                                ? "bg-yellow-400"
+                                : "bg-emerald-500";
+
+                        const statusBadge =
+                          d.used_percent >= 99
+                            ? { text: "Crítico", cls: "text-red-400" }
+                            : d.used_percent >= 95
+                              ? { text: "Alerta", cls: "text-orange-400" }
+                              : d.used_percent >= 90
+                                ? { text: "Atenção", cls: "text-yellow-400" }
+                                : { text: "Normal", cls: "text-emerald-400" };
+
                         return (
-                          <div key={d.volume} className="p-2.5 rounded-xl theme-pill space-y-1.5">
+                          <div key={d.volume} className="p-3 rounded-xl theme-pill space-y-1.5">
                             <div className="flex items-center justify-between text-xs font-semibold gap-2">
-                              <span className="flex items-center gap-2 truncate">
+                              <span className="flex items-center gap-2 truncate" title={d.volume}>
                                 {isCloudOrNas ? (
                                   <CloudStorageNasIcon className="w-4 h-4 theme-accent-text shrink-0" />
                                 ) : (
@@ -807,17 +1184,20 @@ export function AuditStudioTab({
                                 {d.used_percent}%
                               </span>
                             </div>
+
                             <div className="w-full h-1.5 rounded-full bg-current/10 overflow-hidden">
                               <div
                                 style={{ width: `${Math.min(d.used_percent, 100)}%` }}
-                                className={`h-full rounded-full ${
-                                  d.used_percent >= 90
-                                    ? "bg-red-500"
-                                    : d.used_percent >= 80
-                                      ? "bg-amber-500"
-                                      : "bg-emerald-500"
-                                }`}
+                                className={`h-full rounded-full ${barColor}`}
                               />
+                            </div>
+
+                            <div className="flex justify-end">
+                              <span
+                                className={`text-[10px] font-mono font-bold uppercase ${statusBadge.cls}`}
+                              >
+                                {d.status || statusBadge.text}
+                              </span>
                             </div>
                           </div>
                         );

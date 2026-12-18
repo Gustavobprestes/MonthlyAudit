@@ -14,11 +14,19 @@ from app.models.domain import (
     ScheduledEmailJob,
     UserAccount,
 )
+from app.services.bitdefender_aggregator import (
+    collect_multi_company_security_audit,
+    resolve_bitdefender_company_ids,
+)
 from app.services.bitdefender_service import BitdefenderService
 from app.services.glpi_service import GLPIService
 from app.services.gmail_service import GmailService
-from app.services.pdf_service import generate_softlan_audit_pdf
-from app.services.zabbix_service import ZabbixService
+from app.services.pdf_service import (
+    build_audit_placeholders,
+    generate_softlan_audit_pdf,
+    resolve_placeholders,
+)
+from app.services.zabbix_service import ZabbixService, build_normalized_backup_payload
 
 logger = logging.getLogger("softlan.scheduler")
 TZ_BR = ZoneInfo("America/Sao_Paulo")
@@ -43,8 +51,13 @@ def _parse_email_list(raw: str | None) -> list[str]:
 
 
 async def execute_scheduled_job(job_id: int) -> dict:
-    """Coleta dados, gera o PDF aplicando o modelo/timbrado e envia via Gmail do perfil dono do job."""
-    from app.api.routes import _merge_inventory_and_bitdefender, _resolve_letterhead
+    """Coleta dados (incluindo múltiplas entidades Bitdefender e Zabbix B2 v2), gera o PDF e envia via Gmail."""
+    from app.api.routes import (
+        _merge_inventory_and_bitdefender,
+        _normalize_provimento_cnj,
+        _resolve_holder_info,
+        _resolve_letterhead,
+    )
 
     async with AsyncSessionLocal() as db:
         job_res = await db.execute(select(ScheduledEmailJob).where(ScheduledEmailJob.id == job_id))
@@ -80,20 +93,29 @@ async def execute_scheduled_job(job_id: int) -> dict:
                 if not to_list:
                     raise RuntimeError("Nenhum destinatário válido informado.")
 
-                lh_id = job.letterhead_id or record.snapshot_payload.get("letterhead_id")
+                snapshot = dict(record.snapshot_payload or {})
+                if not snapshot.get("holder_info"):
+                    map_res = await db.execute(
+                        select(ClientMapping).where(ClientMapping.id == record.client_mapping_id)
+                    )
+                    c_map = map_res.scalar_one_or_none()
+                    snapshot["holder_info"] = await _resolve_holder_info(db, c_map)
+
+                lh_id = job.letterhead_id or snapshot.get("letterhead_id")
                 letterhead = await _resolve_letterhead(db, lh_id)
                 pdf_bytes, _ = generate_softlan_audit_pdf(
-                    record.snapshot_payload, generated_by=record.generated_by, letterhead=letterhead
+                    snapshot, generated_by=record.generated_by, letterhead=letterhead
                 )
                 safe_client = record.client_name.replace(" ", "_")
                 filename = f"Auditoria_SoftlanTI_{record.reference_month}_{safe_client}.pdf"
 
-                subject = job.subject.replace("{cliente}", record.client_name).replace(
-                    "{mes}", record.reference_month
+                placeholders = build_audit_placeholders(
+                    snapshot,
+                    generated_by=record.generated_by,
+                    sha256_hash=record.sha256_hash,
                 )
-                body = job.body.replace("{cliente}", record.client_name).replace(
-                    "{mes}", record.reference_month
-                )
+                subject = resolve_placeholders(job.subject, placeholders)
+                body = resolve_placeholders(job.body, placeholders)
 
                 await GmailService().send_pdf_email(
                     encrypted_refresh_token=owner.gmail_refresh_token_enc,
@@ -130,6 +152,9 @@ async def execute_scheduled_job(job_id: int) -> dict:
             if not client_map:
                 raise RuntimeError("Cliente mapeado não encontrado.")
 
+            holder_info = await _resolve_holder_info(db, client_map)
+            bd_company_ids = resolve_bitdefender_company_ids(client_map)
+
             tpl = None
             if job.template_id:
                 tpl_res = await db.execute(
@@ -141,47 +166,18 @@ async def execute_scheduled_job(job_id: int) -> dict:
             bd = BitdefenderService()
             zbx = ZabbixService()
 
-            glpi_data, bd_data, zbx_data = await asyncio.gather(
+            glpi_data, (normalized_bd, _), zbx_data = await asyncio.gather(
                 glpi.collect_client_audit(client_map.glpi_entity_id, ref_month),
-                bd.collect_security_audit(client_map.bitdefender_company_id, ref_month),
+                collect_multi_company_security_audit(bd, bd_company_ids, ref_month),
                 zbx.collect_backup_audit(client_map.zabbix_host_slug, ref_month),
             )
 
-            provimento = glpi_data.pop("provimento_cnj", None)
+            provimento = _normalize_provimento_cnj(glpi_data.pop("provimento_cnj", None))
             plantao_obito = glpi_data.pop("plantao_obito", [])
-
-            normalized_backup = None
-            if zbx_data and isinstance(zbx_data, dict):
-                normalized_backup = {
-                    "host_slug": zbx_data.get("host_slug", client_map.zabbix_host_slug or ""),
-                    "overall_sla_percent": zbx_data.get("overall_sla_percent", 100.0),
-                    "active_channels": zbx_data.get("active_channels") or [],
-                    "disk_usage": zbx_data.get("disk_usage") or [],
-                    "analyst_note": zbx_data.get(
-                        "analyst_note",
-                        "Rotinas de cópia de segurança auditadas continuamente.",
-                    ),
-                    "error": zbx_data.get("error"),
-                }
-
-            normalized_bd = None
-            if bd_data and isinstance(bd_data, dict):
-                normalized_bd = {
-                    "total_endpoints": bd_data.get("total_endpoints", 0),
-                    "managed_endpoints": bd_data.get("managed_endpoints", 0),
-                    "clean_endpoints": bd_data.get("clean_endpoints", 0),
-                    "endpoints_with_issues": bd_data.get("endpoints_with_issues", 0),
-                    "quarantine_items": bd_data.get("quarantine_items", 0),
-                    "total_blocked_events": bd_data.get("total_blocked_events", 0),
-                    "security_health_percent": bd_data.get("security_health_percent", 100.0),
-                    "total_seats": bd_data.get("total_seats", bd_data.get("total_endpoints", 0)),
-                    "used_seats": bd_data.get("used_seats", bd_data.get("managed_endpoints", 0)),
-                    "expiration_date": bd_data.get("expiration_date", "Não informada"),
-                    "product_name": bd_data.get("product_name", "GravityZone"),
-                    "endpoints": bd_data.get("endpoints") or [],
-                    "threat_events": bd_data.get("threat_events") or [],
-                    "error": bd_data.get("error"),
-                }
+            normalized_backup = build_normalized_backup_payload(
+                zbx_data if isinstance(zbx_data, dict) else None,
+                fallback_slug=client_map.zabbix_host_slug,
+            )
 
             glpi_machines = (glpi_data.get("inventory") or {}).get("machines") or []
             bd_endpoints = (normalized_bd or {}).get("endpoints") or []
@@ -193,6 +189,7 @@ async def execute_scheduled_job(job_id: int) -> dict:
             )
 
             effective_lh_id = job.letterhead_id or (tpl.letterhead_id if tpl else None)
+            effective_section_texts = dict(tpl.section_texts or {}) if tpl else {}
 
             data_dict = {
                 "client_mapping_id": client_map.id,
@@ -200,10 +197,14 @@ async def execute_scheduled_job(job_id: int) -> dict:
                 "reference_month": ref_month,
                 "template_name": tpl.name if tpl else "Padrão Completo Softlan TI",
                 "letterhead_id": effective_lh_id,
+                "holder_info": holder_info,
+                "section_texts": effective_section_texts,
                 "show_glpi_tickets": tpl.show_glpi_tickets if tpl else True,
                 "show_glpi_inventory": tpl.show_glpi_inventory if tpl else True,
                 "show_provimento_cnj": (
-                    tpl.show_provimento_cnj if tpl else bool(provimento and provimento.get("has_project"))
+                    tpl.show_provimento_cnj
+                    if tpl
+                    else bool(provimento and provimento.get("has_project"))
                 ),
                 "show_plantao_obito": (
                     bool(plantao_obito) and (tpl.show_plantao_obito if tpl else True)
@@ -247,12 +248,13 @@ async def execute_scheduled_job(job_id: int) -> dict:
             safe_client = client_map.display_name.replace(" ", "_")
             filename = f"Auditoria_SoftlanTI_{ref_month}_{safe_client}.pdf"
 
-            subject = job.subject.replace("{cliente}", client_map.display_name).replace(
-                "{mes}", ref_month
+            placeholders = build_audit_placeholders(
+                data_dict,
+                generated_by=owner.name,
+                sha256_hash=sha256_hash,
             )
-            body = job.body.replace("{cliente}", client_map.display_name).replace(
-                "{mes}", ref_month
-            )
+            subject = resolve_placeholders(job.subject, placeholders)
+            body = resolve_placeholders(job.body, placeholders)
 
             gmail = GmailService()
             await gmail.send_pdf_email(
